@@ -1,0 +1,21 @@
+name: Sync Stock Prices & FX
+
+on:
+  schedule:
+    - cron: "0 7 * * 1-5"   # KST 16:00 (국내 장 마감 후)
+    - cron: "0 22 * * 1-5"  # KST 07:00 (미국 장 마감 후)
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r scripts/requirements.txt
+      - env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: python scripts/sync_prices.py
