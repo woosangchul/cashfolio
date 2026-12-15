@@ -1,14 +1,33 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
 import AppShell from '@/components/AppShell';
+import { DEMO_COOKIE_NAME, DEMO_COOKIE_VALUE } from '@/lib/demoData';
+import { createClient } from '@/lib/supabase/server';
 
 export default async function HomePage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  let user = null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    user = data.user;
+  } catch {
+    user = null;
+  }
 
-  if (!user) {
+  const cookieStore = await cookies();
+  const isDemoCookie = cookieStore.get(DEMO_COOKIE_NAME)?.value === DEMO_COOKIE_VALUE;
+
+  if (!user && !isDemoCookie) {
     redirect('/login');
   }
 
-  return <AppShell userId={user.id} userEmail={user.email ?? ''} />;
+  const isDemo = !user && isDemoCookie;
+
+  return (
+    <AppShell
+      userId={user?.id ?? 'demo-user'}
+      userEmail={user?.email ?? '체험 모드 (저장 안 됨)'}
+      isDemo={isDemo}
+    />
+  );
 }

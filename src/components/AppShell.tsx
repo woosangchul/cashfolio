@@ -12,6 +12,7 @@ import {
   LogOut,
   Wallet,
 } from 'lucide-react';
+import { clearDemoCookie, DEMO_STORAGE_KEY } from '@/lib/demoData';
 import { createClient } from '@/lib/supabase/client';
 import { useLedgerData } from '@/hooks/useLedgerData';
 import { formatKRW, getMonthKey, shiftMonth } from '@/lib/format';
@@ -23,9 +24,17 @@ import QuickAddModal from './QuickAddModal';
 
 type Tab = 'dashboard' | 'transactions' | 'portfolio' | 'settings';
 
-export default function AppShell({ userId, userEmail }: { userId: string; userEmail: string }) {
+export default function AppShell({
+  userId,
+  userEmail,
+  isDemo = false,
+}: {
+  userId: string;
+  userEmail: string;
+  isDemo?: boolean;
+}) {
   const supabase = createClient();
-  const ledger = useLedgerData(userId);
+  const ledger = useLedgerData(userId, isDemo);
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [monthKey, setMonthKey] = useState<string>(() => getMonthKey(new Date()));
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -43,7 +52,13 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
   const activeHousehold = ledger.households.find((h) => h.id === ledger.activeHouseholdId);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    clearDemoCookie();
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(DEMO_STORAGE_KEY);
+    }
+    if (!isDemo) {
+      await supabase.auth.signOut();
+    }
     window.location.href = '/login';
   };
 
@@ -112,7 +127,7 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
             className="w-full h-9 rounded-xl text-xs text-[#8B95A1] hover:text-[#4E5968] hover:bg-[#F7F8FA] flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            로그아웃
+            {isDemo ? '체험 종료 · 로그인' : '로그아웃'}
           </button>
         </div>
       </aside>
@@ -156,6 +171,19 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
 
         {/* 본문 */}
         <main className="flex-1 p-4 lg:p-8 pb-24 lg:pb-10 max-w-6xl w-full mx-auto">
+          {isDemo && (
+            <div className="mb-4 px-4 py-3 rounded-2xl bg-[#3182F6]/10 border border-[#3182F6]/20 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs font-medium text-[#1B64DA]">
+                체험 모드로 둘러보는 중입니다 · 샘플 데이터로 자유롭게 테스트할 수 있으며 서버에는 저장되지 않습니다.
+              </p>
+              <button
+                onClick={handleLogout}
+                className="px-3 py-1.5 rounded-lg bg-[#3182F6] hover:bg-[#1B64DA] text-white text-xs font-semibold transition cursor-pointer shrink-0"
+              >
+                로그인 / 회원가입
+              </button>
+            </div>
+          )}
           {ledger.loading ? (
             <div className="py-24 text-center text-sm text-[#8B95A1]">데이터를 불러오는 중...</div>
           ) : (
@@ -178,6 +206,7 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
                   transactions={ledger.transactions}
                   accounts={ledger.accounts}
                   categories={ledger.categories}
+                  onUpdate={ledger.updateTransaction}
                   onDelete={ledger.deleteTransaction}
                   onBatchImport={ledger.addTransactionsBatch}
                 />
@@ -194,6 +223,7 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
               )}
               {activeTab === 'settings' && (
                 <SettingsView
+                  isDemo={isDemo}
                   members={ledger.members}
                   accounts={ledger.accounts}
                   categories={ledger.categories}
@@ -254,6 +284,7 @@ export default function AppShell({ userId, userEmail }: { userId: string; userEm
           categories={ledger.categories}
           onClose={() => setQuickAddOpen(false)}
           onSubmit={ledger.addTransaction}
+          onBatchSubmit={ledger.addTransactionsBatch}
         />
       )}
     </div>

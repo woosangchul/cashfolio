@@ -59,9 +59,9 @@ export default function DashboardView({
     return { income, expense, fixed, variable, fixedRatio, cashflow: income - expense };
   }, [monthTxs]);
 
-  // 최근 6개월 고정비/변동비 추이
+  // 최근 12개월 고정비/변동비 추이
   const trendData = useMemo(() => {
-    const keys = Array.from({ length: 6 }, (_, i) => shiftMonth(monthKey, i - 5));
+    const keys = Array.from({ length: 12 }, (_, i) => shiftMonth(monthKey, i - 11));
     return keys.map((k) => {
       let fixed = 0;
       let variable = 0;
@@ -171,7 +171,7 @@ export default function DashboardView({
         </section>
       </div>
 
-      {/* 고정비 vs 변동비 비중 + 6개월 추이 */}
+      {/* 고정비 vs 변동비 비중 + 12개월 추이 */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <section className="lg:col-span-2 bg-white border border-[#ECEEF2] rounded-2xl p-6 flex flex-col justify-between">
           <div>
@@ -210,13 +210,20 @@ export default function DashboardView({
 
         <section className="lg:col-span-3 bg-white border border-[#ECEEF2] rounded-2xl p-6">
           <div className="flex items-baseline justify-between mb-4">
-            <h2 className="text-sm font-bold text-[#191F28]">최근 6개월 지출 추이</h2>
+            <h2 className="text-sm font-bold text-[#191F28]">최근 12개월 지출 추이</h2>
             <span className="text-[11px] text-[#8B95A1]">단위: 만 원</span>
           </div>
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trendData} barSize={22}>
-                <XAxis dataKey="month" axisLine={false} tickLine={false} fontSize={12} stroke="#8B95A1" />
+              <BarChart data={trendData} barSize={14}>
+                <XAxis
+                  dataKey="month"
+                  axisLine={false}
+                  tickLine={false}
+                  fontSize={11}
+                  interval={0}
+                  stroke="#8B95A1"
+                />
                 <YAxis axisLine={false} tickLine={false} fontSize={11} stroke="#8B95A1" width={36} />
                 <Tooltip
                   cursor={{ fill: '#F7F8FA' }}

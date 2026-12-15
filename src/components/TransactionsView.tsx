@@ -1,19 +1,21 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { RefreshCw, Trash2 } from 'lucide-react';
+import { Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import type { Account, Category, Transaction } from '@/types/database';
 import { formatKRW, shiftMonth } from '@/lib/format';
+import QuickAddModal from './QuickAddModal';
+
+type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 
 interface Props {
   monthKey: string;
   transactions: Transaction[];
   accounts: Account[];
   categories: Category[];
+  onUpdate: (id: string, payload: TransactionInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
-  onBatchImport: (
-    items: Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>[]
-  ) => Promise<void>;
+  onBatchImport: (items: TransactionInput[]) => Promise<void>;
 }
 
 type Filter = 'ALL' | 'FIXED' | 'VARIABLE' | 'INCOME' | 'TRANSFER';
@@ -23,11 +25,13 @@ export default function TransactionsView({
   transactions,
   accounts,
   categories,
+  onUpdate,
   onDelete,
   onBatchImport,
 }: Props) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [importing, setImporting] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
   const monthTxs = useMemo(() => {
     return transactions
@@ -153,9 +157,9 @@ export default function TransactionsView({
                   </p>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex items-center gap-2 shrink-0">
                   <span
-                    className={`text-sm font-bold tabular-nums ${
+                    className={`text-sm font-bold tabular-nums mr-1 ${
                       t.flow_type === 'INCOME'
                         ? 'text-[#3182F6]'
                         : t.flow_type === 'TRANSFER'
@@ -167,9 +171,18 @@ export default function TransactionsView({
                     {formatKRW(t.amount)}
                   </span>
                   <button
+                    onClick={() => setEditingTx(t)}
+                    className="p-1.5 text-[#B0B8C1] hover:text-[#3182F6] cursor-pointer"
+                    aria-label="수정"
+                    title="거래 수정"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
                     onClick={() => confirm('이 거래를 삭제할까요?') && onDelete(t.id)}
                     className="p-1.5 text-[#B0B8C1] hover:text-[#F04452] cursor-pointer"
                     aria-label="삭제"
+                    title="거래 삭제"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -179,6 +192,17 @@ export default function TransactionsView({
           </div>
         )}
       </section>
+
+      {editingTx && (
+        <QuickAddModal
+          key={editingTx.id}
+          accounts={accounts}
+          categories={categories}
+          editingTransaction={editingTx}
+          onClose={() => setEditingTx(null)}
+          onSubmit={(payload) => onUpdate(editingTx.id, payload)}
+        />
+      )}
     </div>
   );
 }

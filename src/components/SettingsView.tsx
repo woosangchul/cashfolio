@@ -6,6 +6,7 @@ import type { Account, AccountType, Category, HouseholdMember } from '@/types/da
 import { formatKRW } from '@/lib/format';
 
 interface Props {
+  isDemo?: boolean;
   members: HouseholdMember[];
   accounts: Account[];
   categories: Category[];
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export default function SettingsView({
+  isDemo = false,
   members,
   accounts,
   categories,
@@ -252,10 +254,10 @@ export default function SettingsView({
 
       <button
         onClick={onLogout}
-        className="lg:hidden w-full h-11 rounded-xl bg-white border border-[#ECEEF2] text-xs font-semibold text-[#F04452] flex items-center justify-center gap-1.5"
+        className="lg:hidden w-full h-11 rounded-xl bg-white border border-[#ECEEF2] text-xs font-semibold text-[#F04452] flex items-center justify-center gap-1.5 cursor-pointer"
       >
         <LogOut className="w-4 h-4" />
-        로그아웃
+        {isDemo ? '체험 종료 · 로그인' : '로그아웃'}
       </button>
     </div>
   );

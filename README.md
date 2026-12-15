@@ -15,7 +15,7 @@
    ```
 
 2. **환경변수 설정**
-   `.env.local.example`을 `.env.local`로 복사하고 Supabase URL과 Anon Key를 입력합니다.
+   `.env.local.example`을 `.env.local`로 복사하고 Supabase URL, Anon Key, 그리고 캡처 이미지 자동 등록을 사용할 경우 `GEMINI_API_KEY`를 입력합니다.
    ```bash
    cp .env.local.example .env.local
    ```
