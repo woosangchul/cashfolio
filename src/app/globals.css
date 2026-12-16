@@ -1,14 +1,29 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: "Manrope", "Pretendard Variable", "Noto Sans KR", sans-serif;
+  --font-sans: "Pretendard Variable", "Noto Sans KR", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer base {
   body {
-    background-color: #F7F8FA;
-    color: #191F28;
-    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    background-color: #F2F4F6;
+    color: #181C23;
+    font-family: "Pretendard Variable", "Noto Sans KR", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 }
 
 .tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: "Manrope", "Pretendard Variable", "Noto Sans KR", sans-serif;
+}
+
+.font-mono-num {
+  font-family: "Spline Sans Mono", ui-monospace, SFMono-Regular, monospace;
   font-variant-numeric: tabular-nums;
 }
