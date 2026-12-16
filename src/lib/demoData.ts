@@ -3,7 +3,9 @@ import type {
   Category,
   Household,
   HouseholdMember,
+  HouseholdSettings,
   MarketPrice,
+  MonthlySnapshot,
   PortfolioHolding,
   Transaction,
 } from '@/types/database';
@@ -12,6 +14,17 @@ import { getMonthKey, shiftMonth } from './format';
 export const DEMO_COOKIE_NAME = 'asset_demo_mode';
 export const DEMO_COOKIE_VALUE = '1';
 export const DEMO_STORAGE_KEY = 'asset_demo_ledger_v1';
+
+export const DEFAULT_HOUSEHOLD_SETTINGS: Omit<HouseholdSettings, 'household_id'> = {
+  target_alloc: { usStock: 40, krStock: 25, cash: 25, brokerCash: 10 },
+  goals: {
+    netWorth: 150_000_000,
+    emergency: 25_000_000,
+    income: 3_000_000,
+    invest: 100_000_000,
+  },
+  tax_limit: { contributed: 15_300_000, cap: 18_000_000 },
+};
 
 export function enableDemoCookie(): void {
   if (typeof document === 'undefined') return;
@@ -32,6 +45,8 @@ export interface DemoLedgerState {
   transactions: Transaction[];
   holdings: PortfolioHolding[];
   prices: Record<string, MarketPrice>;
+  settings?: HouseholdSettings;
+  snapshots?: MonthlySnapshot[];
 }
 
 const DEMO_HOUSEHOLD_ID = 'demo-household-1';
@@ -478,5 +493,10 @@ export function createInitialDemoState(): DemoLedgerState {
     transactions,
     holdings,
     prices,
+    settings: {
+      household_id: DEMO_HOUSEHOLD_ID,
+      ...DEFAULT_HOUSEHOLD_SETTINGS,
+    },
+    snapshots: [],
   };
 }

@@ -230,8 +230,11 @@ export async function POST(request: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const interaction = await ai.interactions.create({
-      model: 'gemini-4-hydrogen',
+      model: 'gemini-3.5-flash-lite',
       store: false,
+      generation_config: {
+        thinking_level: 'minimal',
+      },
       input: [
         {
           type: 'image',

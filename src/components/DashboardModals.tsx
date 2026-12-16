@@ -2,7 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { X, Pencil, Check } from 'lucide-react';
-import type { Account, Category, MarketPrice, PortfolioHolding, Transaction } from '@/types/database';
+import type {
+  Account,
+  Category,
+  GoalTargetsSettings,
+  MarketPrice,
+  PortfolioHolding,
+  Transaction,
+} from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
 
 export type ActiveHeaderModal = 'goals' | 'schedule' | 'notifications' | null;
@@ -19,23 +26,9 @@ interface ModalsProps {
   prices: Record<string, MarketPrice>;
   usdKrw: number;
   hideAmounts: boolean;
+  goalTargets: GoalTargetsSettings;
+  onSaveGoals: (goals: GoalTargetsSettings) => Promise<void>;
 }
-
-const GOALS_STORAGE_KEY = 'asset_ledger_goals_v1';
-
-interface GoalTargets {
-  netWorth: number;
-  emergency: number;
-  income: number;
-  invest: number;
-}
-
-const DEFAULT_TARGETS: GoalTargets = {
-  netWorth: 150_000_000,
-  emergency: 25_000_000,
-  income: 3_000_000,
-  invest: 100_000_000,
-};
 
 export function useDashboardAlerts({
   monthKey,
@@ -126,20 +119,12 @@ export default function DashboardModals({
   prices,
   usdKrw,
   hideAmounts,
+  goalTargets,
+  onSaveGoals,
 }: ModalsProps) {
-  const [targets, setTargets] = useState<GoalTargets>(DEFAULT_TARGETS);
-  const [editingGoal, setEditingGoal] = useState<keyof GoalTargets | null>(null);
+  const [editingGoal, setEditingGoal] = useState<keyof GoalTargetsSettings | null>(null);
   const [editGoalInput, setEditGoalInput] = useState('');
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const saved = localStorage.getItem(GOALS_STORAGE_KEY);
-      if (saved) setTargets({ ...DEFAULT_TARGETS, ...JSON.parse(saved) });
-    } catch {
-      // ignore invalid storage
-    }
-  }, []);
+  const [savingGoal, setSavingGoal] = useState(false);
 
   useEffect(() => {
     if (!activeModal) return;
@@ -191,61 +176,62 @@ export default function DashboardModals({
     return [
       {
         key: 'netWorth' as const,
-        title: `순자산 ${formatCompactKRW(targets.netWorth)} 달성`,
+        title: `순자산 ${formatCompactKRW(goalTargets.netWorth)} 달성`,
         current: Math.max(0, netWorthKRW),
-        target: targets.netWorth,
+        target: goalTargets.netWorth,
         barColor: 'bg-[#3182F6]',
         textColor: 'text-[#0059B9]',
         hint:
-          netWorthKRW >= targets.netWorth
+          netWorthKRW >= goalTargets.netWorth
             ? '목표 달성!'
-            : `목표까지 ${mask(formatCompactKRW(targets.netWorth - netWorthKRW))} 남음`,
+            : `목표까지 ${mask(formatCompactKRW(goalTargets.netWorth - netWorthKRW))} 남음`,
       },
       {
         key: 'emergency' as const,
-        title: `예금 · 비상금 ${formatCompactKRW(targets.emergency)}`,
+        title: `예금 · 비상금 ${formatCompactKRW(goalTargets.emergency)}`,
         current: emergencyCash,
-        target: targets.emergency,
+        target: goalTargets.emergency,
         barColor: 'bg-[#3182F6]',
         textColor: 'text-[#0059B9]',
         hint:
-          emergencyCash >= targets.emergency
+          emergencyCash >= goalTargets.emergency
             ? '비상금 준비 완료'
-            : `목표까지 ${mask(formatCompactKRW(targets.emergency - emergencyCash))} 남음`,
+            : `목표까지 ${mask(formatCompactKRW(goalTargets.emergency - emergencyCash))} 남음`,
       },
       {
         key: 'invest' as const,
-        title: `투자 · 연금 운용 ${formatCompactKRW(targets.invest)}`,
+        title: `투자 · 연금 운용 ${formatCompactKRW(goalTargets.invest)}`,
         current: investValue,
-        target: targets.invest,
+        target: goalTargets.invest,
         barColor: 'bg-[#3182F6]',
         textColor: 'text-[#0059B9]',
         hint:
-          investValue >= targets.invest
+          investValue >= goalTargets.invest
             ? '목표 달성!'
-            : `잔여 ${mask(formatCompactKRW(targets.invest - investValue))}`,
+            : `잔여 ${mask(formatCompactKRW(goalTargets.invest - investValue))}`,
       },
       {
         key: 'income' as const,
-        title: `연간 배당 · 이자 인컴 ${formatCompactKRW(targets.income)}`,
+        title: `연간 배당 · 이자 인컴 ${formatCompactKRW(goalTargets.income)}`,
         current: dividendIncome,
-        target: targets.income,
+        target: goalTargets.income,
         barColor: 'bg-[#027E4D]',
         textColor: 'text-[#027E4D]',
         hint: `세전 월평균 ${mask(formatCompactKRW(Math.round(dividendIncome / 12)))}`,
       },
     ];
-  }, [accounts, holdings, prices, usdKrw, monthKey, categories, transactions, targets, netWorthKRW, hideAmounts]);
+  }, [accounts, holdings, prices, usdKrw, monthKey, categories, transactions, goalTargets, netWorthKRW, hideAmounts]);
 
-  const saveGoalTarget = (key: keyof GoalTargets) => {
+  const saveGoalTarget = async (key: keyof GoalTargetsSettings) => {
     const num = Number(editGoalInput);
     if (Number.isNaN(num) || num <= 0) return;
-    const next = { ...targets, [key]: num };
-    setTargets(next);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify(next));
+    setSavingGoal(true);
+    try {
+      await onSaveGoals({ ...goalTargets, [key]: num });
+      setEditingGoal(null);
+    } finally {
+      setSavingGoal(false);
     }
-    setEditingGoal(null);
   };
 
   if (!activeModal) return null;
@@ -322,8 +308,9 @@ export default function DashboardModals({
                         />
                         <button
                           type="button"
-                          onClick={() => saveGoalTarget(g.key)}
-                          className="px-2.5 h-8 rounded-[8px] bg-[#0059B9] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                          disabled={savingGoal}
+                          onClick={() => void saveGoalTarget(g.key)}
+                          className="px-2.5 h-8 rounded-[8px] bg-[#0059B9] text-white text-xs font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
                         >
                           <Check className="w-3.5 h-3.5" />
                           저장

@@ -3,6 +3,13 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { DEMO_COOKIE_NAME, DEMO_COOKIE_VALUE } from '@/lib/demoData';
 
 export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+
+  // OAuth / 이메일 콜백 라우트는 코드 교환 및 쿠키 설정이 먼저 완료되도록 미들웨어 간섭 제외
+  if (pathname.startsWith('/auth/')) {
+    return NextResponse.next({ request });
+  }
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -31,7 +38,6 @@ export async function middleware(request: NextRequest) {
   }
 
   const isDemo = request.cookies.get(DEMO_COOKIE_NAME)?.value === DEMO_COOKIE_VALUE;
-  const { pathname, search } = request.nextUrl;
   const isAuthRoute = pathname.startsWith('/login') || pathname.startsWith('/auth');
   const isApiRoute = pathname.startsWith('/api/');
 

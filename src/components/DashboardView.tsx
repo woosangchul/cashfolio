@@ -1,8 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { PieChart as PieChartIcon, TrendingUp } from 'lucide-react';
-import type { Account, Category, MarketPrice, PortfolioHolding, Transaction } from '@/types/database';
+import type {
+  Account,
+  Category,
+  MarketPrice,
+  MonthlySnapshot,
+  PortfolioHolding,
+  TargetAllocSettings,
+  Transaction,
+} from '@/types/database';
 import { formatCompactKRW, formatKRW, formatPercent, formatUSD, shiftMonth } from '@/lib/format';
 import { getAccountBadgeMeta } from './AccountsView';
 
@@ -15,27 +23,14 @@ interface Props {
   categories: Category[];
   holdings: PortfolioHolding[];
   prices: Record<string, MarketPrice>;
+  snapshots?: MonthlySnapshot[];
   usdKrw: number;
   netWorthKRW: number;
   hideAmounts?: boolean;
+  targetAlloc: TargetAllocSettings;
+  onSaveTargetAlloc: (next: TargetAllocSettings) => Promise<void>;
   onNavigateTab: (tab: AppTab) => void;
 }
-
-const TARGET_ALLOC_KEY = 'asset_ledger_target_alloc_v1';
-
-interface TargetAllocMap {
-  usStock: number;
-  krStock: number;
-  cash: number;
-  brokerCash: number;
-}
-
-const DEFAULT_TARGETS: TargetAllocMap = {
-  usStock: 40,
-  krStock: 25,
-  cash: 25,
-  brokerCash: 10,
-};
 
 function formatYAxisTick(val: number): string {
   const abs = Math.abs(val);
@@ -55,28 +50,20 @@ export default function DashboardView({
   categories,
   holdings,
   prices,
+  snapshots = [],
   usdKrw,
   netWorthKRW,
   hideAmounts = false,
+  targetAlloc,
+  onSaveTargetAlloc,
   onNavigateTab,
 }: Props) {
   const [period, setPeriod] = useState<'6m' | '1y'>('1y');
   const [compareTarget, setCompareTarget] = useState(false);
-  const [targetAlloc, setTargetAlloc] = useState<TargetAllocMap>(DEFAULT_TARGETS);
   const [acctFilter, setAcctFilter] = useState<'all' | 'asset' | 'debt'>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'US' | 'KR'>('all');
   const [mobileChartTab, setMobileChartTab] = useState<'trend' | 'alloc'>('trend');
   const [mobileHoldTab, setMobileHoldTab] = useState<'acct' | 'stock'>('acct');
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const saved = localStorage.getItem(TARGET_ALLOC_KEY);
-      if (saved) setTargetAlloc({ ...DEFAULT_TARGETS, ...JSON.parse(saved) });
-    } catch {
-      // ignore invalid storage
-    }
-  }, []);
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
   const monthNum = Number(monthKey.split('-')[1]);
@@ -243,28 +230,38 @@ export default function DashboardView({
         ? incomeMonths.reduce((s, m) => s + m.income, 0) / incomeMonths.length
         : 0;
 
-    // Walk backwards from current netWorthKRW
+    // Walk backwards from current netWorthKRW (preferring monthly_snapshots when present)
+    const snapMap = new Map(
+      snapshots.map((s) => [s.snapshot_month.slice(0, 7), s])
+    );
+
     const points: { key: string; label: string; netWorth: number; totalAsset: number; income: number; expense: number }[] =
       new Array(monthlyStats.length);
 
     let runningNet = netWorthKRW;
     for (let i = monthlyStats.length - 1; i >= 0; i--) {
       const m = monthlyStats[i];
+      const snap = i < monthlyStats.length - 1 ? snapMap.get(m.key) : undefined;
+      const pointNet = snap ? snap.net_worth_krw : runningNet;
+      const pointAsset = snap
+        ? snap.cash_and_bank_krw + snap.stock_eval_krw
+        : runningNet + balanceSummary.totalDebt;
+
       points[i] = {
         key: m.key,
         label: m.label,
-        netWorth: Math.round(runningNet),
-        totalAsset: Math.round(runningNet + balanceSummary.totalDebt),
+        netWorth: Math.round(pointNet),
+        totalAsset: Math.round(pointAsset),
         income: m.income,
         expense: m.expense,
       };
       const inferredIncome = m.income > 0 ? m.income : m.expense > 0 ? avgIncome : 0;
       const monthDelta = inferredIncome - m.expense;
-      runningNet -= monthDelta;
+      runningNet = (snap ? snap.net_worth_krw : runningNet) - monthDelta;
     }
 
     return points;
-  }, [monthKey, transactions, netWorthKRW, balanceSummary.totalDebt]);
+  }, [monthKey, transactions, snapshots, netWorthKRW, balanceSummary.totalDebt]);
 
   const activeTrendPoints = useMemo(
     () => (period === '6m' ? historySeries.slice(-6) : historySeries),
@@ -994,10 +991,7 @@ export default function DashboardView({
                     value={targetAlloc[k]}
                     onChange={(e) => {
                       const next = { ...targetAlloc, [k]: Number(e.target.value) || 0 };
-                      setTargetAlloc(next);
-                      if (typeof window !== 'undefined') {
-                        localStorage.setItem(TARGET_ALLOC_KEY, JSON.stringify(next));
-                      }
+                      void onSaveTargetAlloc(next);
                     }}
                     className="h-7 px-2 rounded-[8px] border border-[#E5E8EB] bg-white text-[#181C23] font-semibold tabular-nums text-xs"
                   />

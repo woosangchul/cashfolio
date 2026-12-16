@@ -175,6 +175,7 @@ export default function SettingsView({
             <option value="CARD">신용카드</option>
             <option value="BROKERAGE">증권계좌</option>
             <option value="CASH">현금</option>
+            <option value="LOAN">대출</option>
           </select>
           <input
             type="number"

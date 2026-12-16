@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Eye, EyeOff, Sparkles, Wallet } from 'lucide-react';
+import { getAuthCallbackUrl, getSafeNextPath, setAuthNextCookie } from '@/lib/authRedirect';
 import { clearDemoCookie, enableDemoCookie } from '@/lib/demoData';
 import { createClient } from '@/lib/supabase/client';
 
@@ -54,8 +55,7 @@ export default function LoginClient({ initialError, nextPath = '/' }: LoginClien
   );
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
 
-  const safeNext =
-    nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+  const safeNext = getSafeNextPath(nextPath);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -89,7 +89,8 @@ export default function LoginClient({ initialError, nextPath = '/' }: LoginClien
       }
 
       const trimmedName = displayName.trim();
-      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+      setAuthNextCookie(safeNext);
+      const callbackUrl = getAuthCallbackUrl();
       const { data, error } = await supabase.auth.signUp({
         email: trimmedEmail,
         password,
@@ -125,7 +126,8 @@ export default function LoginClient({ initialError, nextPath = '/' }: LoginClien
     setLoadingProvider(provider);
 
     try {
-      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+      setAuthNextCookie(safeNext);
+      const callbackUrl = getAuthCallbackUrl();
       const { error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo: callbackUrl },

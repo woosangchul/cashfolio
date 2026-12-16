@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   createInitialDemoState,
+  DEFAULT_HOUSEHOLD_SETTINGS,
   DEMO_STORAGE_KEY,
   type DemoLedgerState,
 } from '@/lib/demoData';
@@ -12,7 +13,9 @@ import type {
   Category,
   Household,
   HouseholdMember,
+  HouseholdSettings,
   MarketPrice,
+  MonthlySnapshot,
   PortfolioHolding,
   Transaction,
 } from '@/types/database';
@@ -61,6 +64,11 @@ export function useLedgerData(userId: string, isDemo = false) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [holdings, setHoldings] = useState<PortfolioHolding[]>([]);
   const [prices, setPrices] = useState<Record<string, MarketPrice>>({});
+  const [settings, setSettings] = useState<HouseholdSettings>(() => ({
+    household_id: '',
+    ...DEFAULT_HOUSEHOLD_SETTINGS,
+  }));
+  const [snapshots, setSnapshots] = useState<MonthlySnapshot[]>([]);
 
   const applyDemoState = useCallback((state: DemoLedgerState) => {
     setHouseholds(state.households);
@@ -71,6 +79,13 @@ export function useLedgerData(userId: string, isDemo = false) {
     setTransactions(state.transactions);
     setHoldings(state.holdings);
     setPrices(state.prices);
+    setSettings(
+      state.settings ?? {
+        household_id: state.activeHouseholdId,
+        ...DEFAULT_HOUSEHOLD_SETTINGS,
+      }
+    );
+    setSnapshots(state.snapshots ?? []);
     setLoading(false);
   }, []);
 
@@ -99,9 +114,8 @@ export function useLedgerData(userId: string, isDemo = false) {
     const list = (data ?? []) as Household[];
     setHouseholds(list);
 
-    const saved = typeof window !== 'undefined'
-      ? localStorage.getItem('active_household_id')
-      : null;
+    const saved =
+      typeof window !== 'undefined' ? localStorage.getItem('active_household_id') : null;
 
     if (saved && list.some((h) => h.id === saved)) {
       setActiveHouseholdId(saved);
@@ -113,66 +127,133 @@ export function useLedgerData(userId: string, isDemo = false) {
   }, [applyDemoState, isDemo, supabase]);
 
   // 2. 선택된 가구의 전체 데이터 병렬 조회
-  const refresh = useCallback(async (targetId?: string) => {
-    if (isDemo) {
-      applyDemoState(loadDemoStateFromStorage());
-      return;
-    }
+  const refresh = useCallback(
+    async (targetId?: string) => {
+      if (isDemo) {
+        applyDemoState(loadDemoStateFromStorage());
+        return;
+      }
 
-    const hId = targetId || activeHouseholdId;
-    if (!hId) return;
+      const hId = targetId || activeHouseholdId;
+      if (!hId) return;
 
-    setLoading(true);
-    const [memRes, accRes, catRes, txRes, holdRes, priceRes] = await Promise.all([
-      supabase
-        .from('household_members')
-        .select('household_id, user_id, role, profile:profiles(id, email, display_name, avatar_url)')
-        .eq('household_id', hId),
-      supabase
-        .from('accounts')
-        .select('*')
-        .eq('household_id', hId)
-        .eq('is_active', true)
-        .order('created_at'),
-      supabase
-        .from('categories')
-        .select('*')
-        .eq('household_id', hId)
-        .order('sort_order'),
-      supabase
-        .from('transactions')
-        .select('*, creator:profiles(display_name)')
-        .eq('household_id', hId)
-        .order('trans_date', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(2000),
-      supabase
-        .from('portfolio_holdings')
-        .select('*')
-        .eq('household_id', hId)
-        .order('ticker'),
-      supabase.from('market_prices').select('*'),
-    ]);
+      setLoading(true);
+      const [memRes, accRes, catRes, txRes, holdRes, priceRes, settingsRes, snapRes] =
+        await Promise.all([
+          supabase
+            .from('household_members')
+            .select(
+              'household_id, user_id, role, profile:profiles(id, email, display_name, avatar_url)'
+            )
+            .eq('household_id', hId),
+          supabase
+            .from('accounts')
+            .select('*')
+            .eq('household_id', hId)
+            .eq('is_active', true)
+            .order('created_at'),
+          supabase
+            .from('categories')
+            .select('*')
+            .eq('household_id', hId)
+            .order('sort_order'),
+          supabase
+            .from('transactions')
+            .select('*, creator:profiles(display_name)')
+            .eq('household_id', hId)
+            .order('trans_date', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(2000),
+          supabase
+            .from('portfolio_holdings')
+            .select('*')
+            .eq('household_id', hId)
+            .order('ticker'),
+          supabase.from('market_prices').select('*'),
+          supabase
+            .from('household_settings')
+            .select('*')
+            .eq('household_id', hId)
+            .maybeSingle(),
+          supabase
+            .from('monthly_snapshots')
+            .select('*')
+            .eq('household_id', hId)
+            .order('snapshot_month', { ascending: true }),
+        ]);
 
-    setMembers((memRes.data ?? []) as unknown as HouseholdMember[]);
-    setAccounts((accRes.data ?? []).map((a) => ({ ...a, balance: Number(a.balance) })));
-    setCategories((catRes.data ?? []).map((c) => ({ ...c, monthly_budget: Number(c.monthly_budget) })));
-    setTransactions((txRes.data ?? []).map((t) => ({ ...t, amount: Number(t.amount) })) as unknown as Transaction[]);
-    setHoldings(
-      (holdRes.data ?? []).map((h) => ({
-        ...h,
-        quantity: Number(h.quantity),
-        avg_price: Number(h.avg_price),
-      }))
-    );
+      setMembers((memRes.data ?? []) as unknown as HouseholdMember[]);
+      setAccounts(
+        (accRes.data ?? []).map((a) => ({
+          ...a,
+          balance: Number(a.balance),
+          initial_balance: a.initial_balance != null ? Number(a.initial_balance) : null,
+          interest_rate: a.interest_rate != null ? Number(a.interest_rate) : null,
+          billing_day: a.billing_day != null ? Number(a.billing_day) : null,
+        }))
+      );
+      setCategories(
+        (catRes.data ?? []).map((c) => ({ ...c, monthly_budget: Number(c.monthly_budget) }))
+      );
+      setTransactions(
+        (txRes.data ?? []).map((t) => ({
+          ...t,
+          amount: Number(t.amount),
+        })) as unknown as Transaction[]
+      );
+      setHoldings(
+        (holdRes.data ?? []).map((h) => ({
+          ...h,
+          quantity: Number(h.quantity),
+          avg_price: Number(h.avg_price),
+        }))
+      );
 
-    const priceMap: Record<string, MarketPrice> = {};
-    (priceRes.data ?? []).forEach((p) => {
-      priceMap[p.ticker] = { ...p, close_price: Number(p.close_price) };
-    });
-    setPrices(priceMap);
-    setLoading(false);
-  }, [activeHouseholdId, applyDemoState, isDemo, supabase]);
+      const priceMap: Record<string, MarketPrice> = {};
+      (priceRes.data ?? []).forEach((p) => {
+        priceMap[p.ticker] = { ...p, close_price: Number(p.close_price) };
+      });
+      setPrices(priceMap);
+
+      if (settingsRes.data && !settingsRes.error) {
+        const sData = settingsRes.data as Partial<HouseholdSettings>;
+        setSettings({
+          household_id: hId,
+          target_alloc: {
+            ...DEFAULT_HOUSEHOLD_SETTINGS.target_alloc,
+            ...(sData.target_alloc ?? {}),
+          },
+          goals: {
+            ...DEFAULT_HOUSEHOLD_SETTINGS.goals,
+            ...(sData.goals ?? {}),
+          },
+          tax_limit: {
+            ...DEFAULT_HOUSEHOLD_SETTINGS.tax_limit,
+            ...(sData.tax_limit ?? {}),
+          },
+        });
+      } else {
+        setSettings({ household_id: hId, ...DEFAULT_HOUSEHOLD_SETTINGS });
+      }
+
+      if (snapRes.data && !snapRes.error) {
+        setSnapshots(
+          snapRes.data.map((s) => ({
+            ...s,
+            cash_and_bank_krw: Number(s.cash_and_bank_krw),
+            card_debt_krw: Number(s.card_debt_krw),
+            stock_eval_krw: Number(s.stock_eval_krw),
+            net_worth_krw: Number(s.net_worth_krw),
+          }))
+        );
+      } else {
+        setSnapshots([]);
+      }
+
+      setLoading(false);
+    },
+    [activeHouseholdId, applyDemoState, isDemo, supabase]
+  );
 
   useEffect(() => {
     loadHouseholds();
@@ -195,6 +276,8 @@ export function useLedgerData(userId: string, isDemo = false) {
       transactions,
       holdings,
       prices,
+      settings,
+      snapshots,
     };
     const next = updater(prev);
     applyDemoState(next);
@@ -202,7 +285,9 @@ export function useLedgerData(userId: string, isDemo = false) {
   };
 
   // --- CRUD 액션 ---
-  const addTransaction = async (payload: Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>) => {
+  const addTransaction = async (
+    payload: Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>
+  ) => {
     if (isDemo) {
       const newTx: Transaction = {
         ...payload,
@@ -312,10 +397,7 @@ export function useLedgerData(userId: string, isDemo = false) {
       return;
     }
 
-    const { error } = await supabase
-      .from('transactions')
-      .update(payload)
-      .eq('id', id);
+    const { error } = await supabase.from('transactions').update(payload).eq('id', id);
     if (error) throw error;
     await refresh();
   };
@@ -364,7 +446,20 @@ export function useLedgerData(userId: string, isDemo = false) {
     await refresh();
   };
 
-  const addAccount = async (payload: Pick<Account, 'name' | 'type' | 'owner_name' | 'balance'>) => {
+  const addAccount = async (
+    payload: Pick<Account, 'name' | 'type' | 'owner_name' | 'balance'> &
+      Partial<
+        Pick<
+          Account,
+          | 'institution_name'
+          | 'sub_type'
+          | 'initial_balance'
+          | 'interest_rate'
+          | 'repay_method'
+          | 'billing_day'
+        >
+      >
+  ) => {
     if (isDemo) {
       const nextAccount: Account = {
         ...payload,
@@ -380,11 +475,26 @@ export function useLedgerData(userId: string, isDemo = false) {
       return;
     }
 
-    const { error } = await supabase.from('accounts').insert({
-      ...payload,
+    const baseRow = {
+      name: payload.name,
+      type: payload.type,
+      owner_name: payload.owner_name,
+      balance: payload.balance,
       household_id: activeHouseholdId,
       currency: 'KRW',
-    });
+    };
+
+    const extendedRow = {
+      ...baseRow,
+      ...(payload.institution_name !== undefined && { institution_name: payload.institution_name }),
+      ...(payload.sub_type !== undefined && { sub_type: payload.sub_type }),
+      ...(payload.initial_balance !== undefined && { initial_balance: payload.initial_balance }),
+      ...(payload.interest_rate !== undefined && { interest_rate: payload.interest_rate }),
+      ...(payload.repay_method !== undefined && { repay_method: payload.repay_method }),
+      ...(payload.billing_day !== undefined && { billing_day: payload.billing_day }),
+    };
+
+    const { error } = await supabase.from('accounts').insert(extendedRow);
     if (error) throw error;
     await refresh();
   };
@@ -429,6 +539,59 @@ export function useLedgerData(userId: string, isDemo = false) {
     await refresh();
   };
 
+  const updateCategoryBudgets = async (updates: Record<string, number>) => {
+    const entries = Object.entries(updates);
+    if (entries.length === 0) return;
+
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        categories: prev.categories.map((c) =>
+          updates[c.id] !== undefined ? { ...c, monthly_budget: updates[c.id] } : c
+        ),
+      }));
+      return;
+    }
+
+    await Promise.all(
+      entries.map(([id, monthly_budget]) =>
+        supabase.from('categories').update({ monthly_budget }).eq('id', id).then(({ error }) => {
+          if (error) throw error;
+        })
+      )
+    );
+    await refresh();
+  };
+
+  const updateHouseholdSettings = async (
+    patch: Partial<Pick<HouseholdSettings, 'target_alloc' | 'goals' | 'tax_limit'>>
+  ) => {
+    const nextSettings: HouseholdSettings = {
+      household_id: activeHouseholdId,
+      target_alloc: patch.target_alloc ?? settings.target_alloc,
+      goals: patch.goals ?? settings.goals,
+      tax_limit: patch.tax_limit ?? settings.tax_limit,
+    };
+
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        settings: nextSettings,
+      }));
+      return;
+    }
+
+    setSettings(nextSettings);
+    const { error } = await supabase.from('household_settings').upsert(
+      {
+        ...nextSettings,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'household_id' }
+    );
+    if (error) throw error;
+  };
+
   const createInviteCode = async (): Promise<string> => {
     if (isDemo) {
       return 'DEMO2026';
@@ -443,7 +606,9 @@ export function useLedgerData(userId: string, isDemo = false) {
 
   const acceptInviteCode = async (code: string) => {
     if (isDemo) {
-      throw new Error('체험 모드에서는 가족 가계부 합류를 사용할 수 없습니다. 로그인 후 이용해 주세요.');
+      throw new Error(
+        '체험 모드에서는 가족 가계부 합류를 사용할 수 없습니다. 로그인 후 이용해 주세요.'
+      );
     }
 
     const { data, error } = await supabase.rpc('accept_household_invite', { p_code: code });
@@ -465,6 +630,8 @@ export function useLedgerData(userId: string, isDemo = false) {
     transactions,
     holdings,
     prices,
+    settings,
+    snapshots,
     usdKrw,
     refresh,
     addTransaction,
@@ -476,6 +643,8 @@ export function useLedgerData(userId: string, isDemo = false) {
     addAccount,
     updateAccountBalance,
     addCategory,
+    updateCategoryBudgets,
+    updateHouseholdSettings,
     createInviteCode,
     acceptInviteCode,
   };

@@ -1,20 +1,19 @@
+import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import type { EmailOtpType } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import { AUTH_NEXT_COOKIE, getSafeNextPath } from '@/lib/authRedirect';
 import { DEMO_COOKIE_NAME } from '@/lib/demoData';
-import { createClient } from '@/lib/supabase/server';
-
-function getSafeNextPath(nextParam: string | null): string {
-  if (nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')) {
-    return nextParam;
-  }
-  return '/';
-}
 
 function getRedirectBase(request: Request, origin: string): string {
-  const forwardedHost = request.headers.get('x-forwarded-host');
-  const isLocalEnv = process.env.NODE_ENV === 'development';
-  if (!isLocalEnv && forwardedHost) {
-    return `https://${forwardedHost}`;
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+  if (
+    forwardedHost &&
+    !forwardedHost.startsWith('localhost') &&
+    !forwardedHost.startsWith('127.0.0.1')
+  ) {
+    return `${forwardedProto}://${forwardedHost}`;
   }
   return origin;
 }
@@ -26,16 +25,38 @@ export async function GET(request: Request) {
   const type = searchParams.get('type') as EmailOtpType | null;
   const oauthError = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
-  const nextPath = getSafeNextPath(searchParams.get('next'));
+
+  const cookieStore = await cookies();
+  const cookieNext = cookieStore.get(AUTH_NEXT_COOKIE)?.value;
+  const nextPath = getSafeNextPath(
+    searchParams.get('next') ?? (cookieNext ? decodeURIComponent(cookieNext) : null)
+  );
   const redirectBase = getRedirectBase(request, origin);
 
   if (oauthError) {
     const loginUrl = new URL('/login', redirectBase);
     loginUrl.searchParams.set('error', errorDescription || oauthError);
-    return NextResponse.redirect(loginUrl);
+    const res = NextResponse.redirect(loginUrl);
+    res.cookies.delete(AUTH_NEXT_COOKIE);
+    return res;
   }
 
-  const supabase = await createClient();
+  const pendingCookies: { name: string; value: string; options: CookieOptions }[] = [];
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet: { name: string; value: string; options: CookieOptions }[]) {
+          pendingCookies.push(...cookiesToSet);
+        },
+      },
+    }
+  );
+
   let authSucceeded = false;
   let authErrorMessage = 'auth_failed';
 
@@ -57,11 +78,17 @@ export async function GET(request: Request) {
 
   if (authSucceeded) {
     const response = NextResponse.redirect(`${redirectBase}${nextPath}`);
+    pendingCookies.forEach(({ name, value, options }) => {
+      response.cookies.set(name, value, options);
+    });
     response.cookies.delete(DEMO_COOKIE_NAME);
+    response.cookies.delete(AUTH_NEXT_COOKIE);
     return response;
   }
 
   const loginUrl = new URL('/login', redirectBase);
   loginUrl.searchParams.set('error', authErrorMessage);
-  return NextResponse.redirect(loginUrl);
+  const res = NextResponse.redirect(loginUrl);
+  res.cookies.delete(AUTH_NEXT_COOKIE);
+  return res;
 }

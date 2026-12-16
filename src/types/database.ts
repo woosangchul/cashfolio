@@ -1,4 +1,4 @@
-export type AccountType = 'BANK' | 'CARD' | 'BROKERAGE' | 'CASH';
+export type AccountType = 'BANK' | 'CARD' | 'BROKERAGE' | 'CASH' | 'LOAN';
 export type FlowType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
 export type ExpenseType = 'FIXED' | 'VARIABLE' | null;
 export type MarketType = 'KRX' | 'US';
@@ -30,7 +30,49 @@ export interface Account {
   type: AccountType;
   currency: string;
   balance: number;
+  institution_name?: string;
+  sub_type?: string | null;
+  initial_balance?: number | null;
+  interest_rate?: number | null;
+  repay_method?: string | null;
+  billing_day?: number | null;
   is_active: boolean;
+}
+
+export interface TargetAllocSettings {
+  usStock: number;
+  krStock: number;
+  cash: number;
+  brokerCash: number;
+}
+
+export interface GoalTargetsSettings {
+  netWorth: number;
+  emergency: number;
+  income: number;
+  invest: number;
+}
+
+export interface TaxLimitSettings {
+  contributed: number;
+  cap: number;
+}
+
+export interface HouseholdSettings {
+  household_id: string;
+  target_alloc: TargetAllocSettings;
+  goals: GoalTargetsSettings;
+  tax_limit: TaxLimitSettings;
+}
+
+export interface MonthlySnapshot {
+  id: string;
+  household_id: string;
+  snapshot_month: string; // YYYY-MM-DD
+  cash_and_bank_krw: number;
+  card_debt_krw: number;
+  stock_eval_krw: number;
+  net_worth_krw: number;
 }
 
 export interface Category {

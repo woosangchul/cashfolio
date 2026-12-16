@@ -20,11 +20,17 @@
    cp .env.local.example .env.local
    ```
 
-3. **Supabase DB 초기화**
+3. **Supabase DB 및 Google/Kakao OAuth 초기화**
    - Supabase 대시보드 > **SQL Editor**에서 `supabase/schema.sql` 전체를 실행합니다.
    - **Authentication > Providers**에서 Kakao / Google OAuth를 활성화합니다.
-     - Callback URL: `https://<PROJECT_ID>.supabase.co/auth/v1/callback`
-   - **Authentication > URL Configuration**에 `http://localhost:3000/auth/callback` (배포 후 Vercel 도메인 추가)을 등록합니다.
+     - Google Cloud Console 승인된 리디렉션 URI: `https://<PROJECT_ID>.supabase.co/auth/v1/callback`
+   - **Authentication > URL Configuration** 설정 (로컬 + Vercel 동시 지원):
+     - **Site URL**: 프로덕션 Vercel 도메인 (예: `https://<YOUR_APP>.vercel.app`)
+     - **Redirect URLs**에 아래 주소를 모두 등록합니다:
+       - `http://localhost:3000/auth/callback`
+       - `http://localhost:3000/**`
+       - `https://<YOUR_APP>.vercel.app/auth/callback`
+       - `https://*.vercel.app/auth/callback` (Vercel Preview 브랜치 배포에서도 로그인 사용 시)
 
 4. **개발 서버 실행**
    ```bash

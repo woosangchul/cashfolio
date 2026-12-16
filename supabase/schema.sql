@@ -35,17 +35,32 @@ CREATE TABLE public.household_invites (
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '24 hours')
 );
 
--- 계좌 및 결제수단 (입출금, 신용카드, 증권계좌, 현금)
+-- 계좌 및 결제수단 (입출금, 신용카드, 증권계좌, 현금, 대출)
 CREATE TABLE public.accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   household_id UUID NOT NULL REFERENCES public.households(id) ON DELETE CASCADE,
   owner_name VARCHAR(50) DEFAULT '공동',
   name VARCHAR(100) NOT NULL,
-  type VARCHAR(20) NOT NULL CHECK (type IN ('BANK', 'CARD', 'BROKERAGE', 'CASH')),
+  type VARCHAR(20) NOT NULL CHECK (type IN ('BANK', 'CARD', 'BROKERAGE', 'CASH', 'LOAN')),
   currency VARCHAR(10) NOT NULL DEFAULT 'KRW',
-  balance NUMERIC(18, 2) NOT NULL DEFAULT 0, -- 신용카드 미결제액은 음수(-)로 누적
+  balance NUMERIC(18, 2) NOT NULL DEFAULT 0, -- 신용카드 미결제액 및 대출 잔액은 음수(-)로 누적
+  institution_name VARCHAR(100) NOT NULL DEFAULT '',
+  sub_type VARCHAR(30),
+  initial_balance NUMERIC(18, 2),
+  interest_rate NUMERIC(6, 3),
+  repay_method VARCHAR(30),
+  billing_day INT,
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- 가구별 목표 · 리밸런싱 비중 · 절세 한도 설정
+CREATE TABLE public.household_settings (
+  household_id UUID PRIMARY KEY REFERENCES public.households(id) ON DELETE CASCADE,
+  target_alloc JSONB NOT NULL DEFAULT '{"usStock": 40, "krStock": 25, "cash": 25, "brokerCash": 10}'::jsonb,
+  goals JSONB NOT NULL DEFAULT '{"netWorth": 150000000, "emergency": 25000000, "income": 3000000, "invest": 100000000}'::jsonb,
+  tax_limit JSONB NOT NULL DEFAULT '{"contributed": 15300000, "cap": 18000000}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 수입/지출 카테고리
@@ -164,6 +179,9 @@ BEGIN
 
   INSERT INTO public.household_members (household_id, user_id, role)
   VALUES (v_household_id, NEW.id, 'OWNER');
+
+  INSERT INTO public.household_settings (household_id)
+  VALUES (v_household_id);
 
   INSERT INTO public.categories (household_id, name, flow_type, default_expense_type, monthly_budget, sort_order) VALUES
     (v_household_id, '주거/관리비', 'EXPENSE', 'FIXED', 500000, 1),
@@ -287,6 +305,7 @@ ALTER TABLE public.transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.portfolio_holdings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.market_prices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_snapshots ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.household_settings ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "View own or co-member profiles" ON public.profiles
   FOR SELECT USING (id = auth.uid() OR id IN (SELECT public.get_my_co_member_ids()));
@@ -315,6 +334,9 @@ CREATE POLICY "Manage household holdings" ON public.portfolio_holdings
   FOR ALL USING (household_id IN (SELECT public.get_my_household_ids()));
 
 CREATE POLICY "Manage household snapshots" ON public.monthly_snapshots
+  FOR ALL USING (household_id IN (SELECT public.get_my_household_ids()));
+
+CREATE POLICY "Manage household settings" ON public.household_settings
   FOR ALL USING (household_id IN (SELECT public.get_my_household_ids()));
 
 CREATE POLICY "Authenticated read market prices" ON public.market_prices

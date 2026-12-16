@@ -95,6 +95,18 @@ export default function AppShell({
   const brandName = activeHousehold?.name?.replace(' (체험)', '') ?? '우리집 자산';
   const monthNum = Number(monthKey.split('-')[1]);
 
+  // QuickAddModal에 전달할 이번 달 남은 예산 계산
+  const remainingMonthBudget = (() => {
+    const totalBudget = ledger.categories
+      .filter((c) => c.flow_type === 'EXPENSE' && c.monthly_budget > 0)
+      .reduce((s, c) => s + c.monthly_budget, 0);
+    if (totalBudget <= 0) return undefined;
+    const spent = ledger.transactions
+      .filter((t) => t.trans_date.startsWith(monthKey) && t.flow_type === 'EXPENSE')
+      .reduce((s, t) => s + t.amount, 0);
+    return totalBudget - spent;
+  })();
+
   return (
     <div className="min-h-screen flex bg-[#F2F4F6] text-[#181C23]">
       {/* Persistent Left Navigation Rail (Desktop / Tablet) */}
@@ -361,9 +373,14 @@ export default function AppShell({
                   categories={ledger.categories}
                   holdings={ledger.holdings}
                   prices={ledger.prices}
+                  snapshots={ledger.snapshots}
                   usdKrw={ledger.usdKrw}
                   netWorthKRW={netWorthKRW}
                   hideAmounts={hideAmounts}
+                  targetAlloc={ledger.settings.target_alloc}
+                  onSaveTargetAlloc={(target_alloc) =>
+                    ledger.updateHouseholdSettings({ target_alloc })
+                  }
                   onNavigateTab={setActiveTab}
                 />
               )}
@@ -373,9 +390,11 @@ export default function AppShell({
                   transactions={ledger.transactions}
                   accounts={ledger.accounts}
                   categories={ledger.categories}
+                  hideAmounts={hideAmounts}
                   onUpdate={ledger.updateTransaction}
                   onDelete={ledger.deleteTransaction}
                   onBatchImport={ledger.addTransactionsBatch}
+                  onUpdateCategoryBudgets={ledger.updateCategoryBudgets}
                 />
               )}
               {activeTab === 'portfolio' && (
@@ -383,7 +402,14 @@ export default function AppShell({
                   accounts={ledger.accounts}
                   holdings={ledger.holdings}
                   prices={ledger.prices}
+                  transactions={ledger.transactions}
+                  categories={ledger.categories}
+                  monthKey={monthKey}
                   usdKrw={ledger.usdKrw}
+                  hideAmounts={hideAmounts}
+                  targetAlloc={ledger.settings.target_alloc}
+                  taxLimit={ledger.settings.tax_limit}
+                  onSaveTaxLimit={(tax_limit) => ledger.updateHouseholdSettings({ tax_limit })}
                   onUpsertHolding={ledger.upsertHolding}
                   onDeleteHolding={ledger.deleteHolding}
                 />
@@ -393,10 +419,13 @@ export default function AppShell({
                   accounts={ledger.accounts}
                   holdings={ledger.holdings}
                   prices={ledger.prices}
+                  transactions={ledger.transactions}
+                  monthKey={monthKey}
                   usdKrw={ledger.usdKrw}
                   hideAmounts={hideAmounts}
                   onAddAccount={ledger.addAccount}
                   onUpdateBalance={ledger.updateAccountBalance}
+                  onAddTransaction={ledger.addTransaction}
                 />
               )}
               {activeTab === 'settings' && (
@@ -459,6 +488,7 @@ export default function AppShell({
         <QuickAddModal
           accounts={ledger.accounts}
           categories={ledger.categories}
+          remainingBudget={remainingMonthBudget}
           onClose={() => setQuickAddOpen(false)}
           onSubmit={ledger.addTransaction}
           onBatchSubmit={ledger.addTransactionsBatch}
@@ -477,6 +507,8 @@ export default function AppShell({
         prices={ledger.prices}
         usdKrw={ledger.usdKrw}
         hideAmounts={hideAmounts}
+        goalTargets={ledger.settings.goals}
+        onSaveGoals={(goals) => ledger.updateHouseholdSettings({ goals })}
       />
     </div>
   );
