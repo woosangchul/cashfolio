@@ -5,7 +5,6 @@ import {
   ArrowLeftRight,
   Building2,
   Car,
-  Check,
   Pencil,
   RefreshCw,
   ShieldCheck,
@@ -29,7 +28,7 @@ interface Props {
   onUpdate: (id: string, payload: TransactionInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onBatchImport: (items: TransactionInput[]) => Promise<void>;
-  onUpdateCategoryBudgets: (updates: Record<string, number>) => Promise<void>;
+  onUpdateCategoryBudgets?: (updates: Record<string, number>) => Promise<void>;
 }
 
 type Filter = 'ALL' | 'VARIABLE' | 'FIXED' | 'INCOME' | 'TRANSFER';
@@ -112,14 +111,10 @@ export default function TransactionsView({
   onUpdate,
   onDelete,
   onBatchImport,
-  onUpdateCategoryBudgets,
 }: Props) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const [importing, setImporting] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
-  const [editingBudgets, setEditingBudgets] = useState(false);
-  const [savingBudgets, setSavingBudgets] = useState(false);
-  const [draftBudgets, setDraftBudgets] = useState<Record<string, string>>({});
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
   const monthNum = Number(monthKey.split('-')[1]);
@@ -142,6 +137,7 @@ export default function TransactionsView({
   const spendingStats = useMemo(() => {
     let fixed = 0;
     let variable = 0;
+    let uncategorizedSpent = 0;
     const catSpent = new Map<string, number>();
 
     monthAllTxs.forEach((t) => {
@@ -150,6 +146,8 @@ export default function TransactionsView({
         else variable += t.amount;
         if (t.category_id) {
           catSpent.set(t.category_id, (catSpent.get(t.category_id) ?? 0) + t.amount);
+        } else {
+          uncategorizedSpent += t.amount;
         }
       }
     });
@@ -180,6 +178,33 @@ export default function TransactionsView({
     const remainingBudget = totalBudget - totalExpense;
     const budgetUsedPct = totalBudget > 0 ? Math.round((totalExpense / totalBudget) * 100) : 0;
 
+    const spentCategoryRows = [
+      ...categories
+        .filter((c) => c.flow_type === 'EXPENSE')
+        .map((c) => {
+          const spent = catSpent.get(c.id) ?? 0;
+          const sharePct = totalExpense > 0 ? Math.round((spent / totalExpense) * 100) : 0;
+          return {
+            id: c.id,
+            name: c.name,
+            spent,
+            sharePct,
+            sortOrder: c.sort_order,
+          };
+        }),
+      ...(uncategorizedSpent > 0
+        ? [
+            {
+              id: 'uncategorized',
+              name: '미분류',
+              spent: uncategorizedSpent,
+              sharePct: totalExpense > 0 ? Math.round((uncategorizedSpent / totalExpense) * 100) : 0,
+              sortOrder: Number.MAX_SAFE_INTEGER,
+            },
+          ]
+        : []),
+    ].sort((a, b) => b.spent - a.spent || a.sortOrder - b.sortOrder);
+
     const [y, m] = monthKey.split('-').map(Number);
     const daysInMonth = new Date(y, m, 0).getDate();
     const now = new Date();
@@ -198,6 +223,7 @@ export default function TransactionsView({
       prevExpense,
       vsPrev,
       categoryRows,
+      spentCategoryRows,
       totalBudget,
       remainingBudget,
       budgetUsedPct,
@@ -239,32 +265,6 @@ export default function TransactionsView({
       avg6m,
     };
   }, [monthKey, transactions, spendingStats.totalBudget]);
-
-  const handleOpenBudgetEdit = async () => {
-    if (!editingBudgets) {
-      const drafts: Record<string, string> = {};
-      categories
-        .filter((c) => c.flow_type === 'EXPENSE')
-        .forEach((c) => {
-          drafts[c.id] = String(c.monthly_budget);
-        });
-      setDraftBudgets(drafts);
-      setEditingBudgets(true);
-    } else {
-      const next: Record<string, number> = {};
-      Object.entries(draftBudgets).forEach(([id, val]) => {
-        const parsed = Number(val);
-        if (!Number.isNaN(parsed) && parsed >= 0) next[id] = parsed;
-      });
-      setSavingBudgets(true);
-      try {
-        await onUpdateCategoryBudgets(next);
-        setEditingBudgets(false);
-      } finally {
-        setSavingBudgets(false);
-      }
-    }
-  };
 
   // 지난달 반복 고정비 일괄 불러오기
   const handleImportRecurring = async () => {
@@ -491,164 +491,9 @@ export default function TransactionsView({
       </section>
 
       {/* =====================================================================
-          TIER 2: Category Budget Manager (7 cols) + 6-Month Spending Trend (5 cols)
+          TIER 2: 6-Month Spending Trend (5 cols) + Category Spending (7 cols)
       ====================================================================== */}
-      <section aria-label="카테고리별 예산과 지출 추이" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
-        {/* Category Budget Manager */}
-        <article className="col-span-12 lg:col-span-7 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
-          <header className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-0.5">
-              <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
-                <span className="md:hidden">카테고리별 예산</span>
-                <span className="hidden md:inline">카테고리별 예산 관리</span>
-              </h2>
-              <p className="hidden md:block text-[13px] text-[#4E5968]">
-                한도 대비 지출 현황 및 잔여 예산
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={savingBudgets}
-              onClick={() => void handleOpenBudgetEdit()}
-              className={`inline-flex items-center gap-1 text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
-                editingBudgets
-                  ? 'px-3 py-1 rounded-full bg-[#0059B9] text-white'
-                  : 'text-[#0059B9] md:px-3 md:py-1 md:rounded-full md:bg-[#E8F3FF] md:hover:bg-[#BDDEFD]'
-              }`}
-            >
-              {editingBudgets ? (
-                <>
-                  <Check className="w-3.5 h-3.5" />
-                  <span>저장 완료</span>
-                </>
-              ) : (
-                <span>예산 수정</span>
-              )}
-            </button>
-          </header>
-
-          <ul className="flex flex-col gap-3.5">
-            {spendingStats.categoryRows.length === 0 ? (
-              <li className="py-8 text-center text-sm text-[#858E9A]">
-                지출 카테고리 및 월 예산 내역이 없습니다.
-              </li>
-            ) : (
-              spendingStats.categoryRows.map((cat, idx) => {
-                const isWarning = cat.budget > 0 && cat.pct >= 85;
-                const highlightCard = isWarning && idx === 0;
-                const barWidth = cat.budget > 0 ? Math.min(100, cat.pct) : 100;
-
-                return (
-                  <li
-                    key={cat.id}
-                    className={`flex flex-col gap-1.5 ${
-                      highlightCard ? 'p-3.5 rounded-[16px] bg-[#FFF0F1]' : 'px-0.5'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`text-[14px] truncate ${
-                            highlightCard ? 'font-bold text-[#181C23]' : 'font-medium text-[#181C23]'
-                          }`}
-                        >
-                          {cat.name}
-                          {!highlightCard && (
-                            <span className="hidden md:inline text-[#4E5968] font-normal">
-                              {' '}
-                              · {cat.default_expense_type === 'FIXED' ? '고정' : '변동'}
-                            </span>
-                          )}
-                        </span>
-                        {isWarning && (
-                          <span
-                            className={`text-[11px] font-medium text-[#C93945] px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 ${
-                              highlightCard ? 'bg-white' : 'bg-[#FFF0F1]'
-                            }`}
-                          >
-                            <span className="hidden md:inline">
-                              {cat.pct >= 100 ? '초과 ' : '한도 임박 '}
-                            </span>
-                            {cat.pct}%
-                          </span>
-                        )}
-                      </div>
-
-                      {editingBudgets ? (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="text-[12px] text-[#4E5968] tabular-nums">월 한도:</span>
-                          <input
-                            type="number"
-                            value={draftBudgets[cat.id] ?? String(cat.budget)}
-                            onChange={(e) =>
-                              setDraftBudgets((d) => ({ ...d, [cat.id]: e.target.value }))
-                            }
-                            className="w-24 h-7 px-2 rounded-[8px] border border-[#3182F6] bg-white text-right text-xs tabular-nums"
-                          />
-                        </div>
-                      ) : (
-                        <span
-                          className={`text-[13px] font-semibold tabular-nums shrink-0 ${
-                            isWarning ? 'text-[#C93945]' : 'text-[#181C23]'
-                          }`}
-                        >
-                          <span className="md:hidden">
-                            {mask(formatManUnit(cat.spent))}
-                            {cat.budget > 0 && (
-                              <span
-                                className={
-                                  isWarning ? 'text-[#C93945]/80 font-medium' : 'text-[#4E5968] font-normal'
-                                }
-                              >
-                                {' '}
-                                / {mask(formatManUnit(cat.budget))}
-                              </span>
-                            )}
-                          </span>
-                          <span className="hidden md:inline">
-                            {mask(formatKRW(cat.spent))}
-                            {cat.budget > 0 && (
-                              <span className="text-[#4E5968] font-normal">
-                                {' '}
-                                / {mask(formatKRW(cat.budget))}
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                      )}
-                    </div>
-
-                    {cat.budget > 0 && (
-                      <div
-                        className={`w-full rounded-full overflow-hidden ${
-                          highlightCard ? 'h-2.5 bg-white' : 'h-2 bg-[#F7F8FA]'
-                        }`}
-                      >
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isWarning ? 'bg-[#C93945]' : 'bg-[#3182F6]'
-                          }`}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    )}
-
-                    {highlightCard && (
-                      <span className="hidden md:block text-[12px] font-medium text-[#C93945] tabular-nums">
-                        {cat.remaining >= 0
-                          ? `잔여 예산 ${mask(formatKRW(cat.remaining))} · ${
-                              cat.default_expense_type === 'FIXED' ? '고정' : '변동'
-                            } 지출`
-                          : `예산 ${mask(formatKRW(Math.abs(cat.remaining)))} 초과`}
-                      </span>
-                    )}
-                  </li>
-                );
-              })
-            )}
-          </ul>
-        </article>
-
+      <section aria-label="월별 지출 추이와 카테고리별 지출" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
         {/* 6-Month Spending Trend (Mobile + Desktop) */}
         <article className="flex col-span-12 lg:col-span-5 bg-white rounded-[24px] p-5 md:p-6 flex-col justify-between gap-4">
           <header className="flex items-start justify-between gap-3">
@@ -736,6 +581,85 @@ export default function TransactionsView({
               </span>
             </div>
           </footer>
+        </article>
+
+        {/* Category Spending Breakdown */}
+        <article className="col-span-12 lg:col-span-7 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
+                카테고리별 지출
+              </h2>
+              <p className="hidden md:block text-[13px] text-[#4E5968]">
+                {monthNum}월 총 지출 대비 카테고리별 사용 금액
+              </p>
+            </div>
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F7F8FA] text-[#4E5968] text-[12px] font-medium tabular-nums whitespace-nowrap">
+              총 {mask(formatManUnit(spendingStats.totalExpense, true))}
+            </span>
+          </header>
+
+          <ul className="flex flex-col gap-3.5">
+            {spendingStats.spentCategoryRows.length === 0 ? (
+              <li className="py-8 text-center text-sm text-[#858E9A]">
+                등록된 지출 카테고리가 없습니다.
+              </li>
+            ) : (
+              spendingStats.spentCategoryRows.map((cat, idx) => {
+                const visual = getTxVisual(cat.name, 'EXPENSE');
+                const Icon = visual.icon;
+                const maxSpent = spendingStats.spentCategoryRows[0]?.spent || 1;
+                const barWidth =
+                  cat.spent > 0 ? Math.max(6, Math.round((cat.spent / maxSpent) * 100)) : 0;
+                const isTop = idx === 0 && cat.spent > 0;
+
+                return (
+                  <li key={cat.id} className="flex flex-col gap-1.5 px-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${visual.bg} ${visual.text}`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <span className="text-[14px] font-medium text-[#181C23] truncate">
+                          {cat.name}
+                        </span>
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap shrink-0 tabular-nums ${
+                            isTop
+                              ? 'bg-[#E8F3FF] text-[#0059B9]'
+                              : 'bg-[#F7F8FA] text-[#4E5968]'
+                          }`}
+                        >
+                          {cat.sharePct}%
+                        </span>
+                      </div>
+
+                      <span
+                        className={`text-[13px] md:text-[14px] font-semibold tabular-nums shrink-0 ${
+                          cat.spent > 0 ? 'text-[#181C23]' : 'text-[#858E9A]'
+                        }`}
+                      >
+                        {mask(formatKRW(cat.spent))}
+                      </span>
+                    </div>
+
+                    <div className="w-full h-2 rounded-full bg-[#F2F4F6] overflow-hidden">
+                      {barWidth > 0 && (
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isTop ? 'bg-[#0059B9]' : 'bg-[#3182F6]'
+                          }`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      )}
+                    </div>
+                  </li>
+                );
+              })
+            )}
+          </ul>
         </article>
       </section>
 
