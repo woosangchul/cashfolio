@@ -776,12 +776,12 @@ export default function TransactionsView({
             </span>
           </header>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-stretch">
             {/* Diagram Panel: Donut + Ratio Bar */}
-            <div className="lg:col-span-4 bg-[#F7F8FA] rounded-[16px] p-4 flex flex-col gap-4">
-              <div className="flex items-center gap-4">
+            <div className="lg:col-span-4 bg-[#F7F8FA] rounded-[16px] p-5 flex flex-col justify-between gap-5">
+              <div className="flex flex-col items-center justify-center flex-1 py-1">
                 {(() => {
-                  const r = 38;
+                  const r = 52;
                   const circumference = 2 * Math.PI * r;
                   const fixedLen =
                     trendMonthSplit.totalExpense > 0
@@ -790,91 +790,93 @@ export default function TransactionsView({
                   const varLen =
                     trendMonthSplit.totalExpense > 0 ? circumference - fixedLen : 0;
                   return (
-                    <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                    <div className="relative w-36 h-36 md:w-44 md:h-44 shrink-0 flex items-center justify-center">
                       <svg
-                        viewBox="0 0 100 100"
-                        className="w-24 h-24 -rotate-90"
+                        viewBox="0 0 140 140"
+                        className="w-full h-full -rotate-90"
                         role="img"
                         aria-label="고정비 변동비 비율 도넛 차트"
                       >
                         <circle
-                          cx="50"
-                          cy="50"
+                          cx="70"
+                          cy="70"
                           r={r}
                           fill="none"
                           stroke="#E5E8EB"
-                          strokeWidth="12"
+                          strokeWidth="16"
                         />
                         {fixedLen > 0 && (
                           <circle
-                            cx="50"
-                            cy="50"
+                            cx="70"
+                            cy="70"
                             r={r}
                             fill="none"
                             stroke="#0059B9"
-                            strokeWidth="12"
+                            strokeWidth="16"
                             strokeDasharray={`${fixedLen} ${circumference}`}
                             strokeDashoffset={0}
                           />
                         )}
                         {varLen > 0 && (
                           <circle
-                            cx="50"
-                            cy="50"
+                            cx="70"
+                            cy="70"
                             r={r}
                             fill="none"
                             stroke="#60A5FA"
-                            strokeWidth="12"
+                            strokeWidth="16"
                             strokeDasharray={`${varLen} ${circumference}`}
                             strokeDashoffset={-fixedLen}
                           />
                         )}
                       </svg>
-                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                        <span className="text-[10px] font-medium text-[#4E5968]">총 지출</span>
-                        <span className="text-[13px] font-bold text-[#181C23] tabular-nums">
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+                        <span className="text-[11px] md:text-[12px] font-medium text-[#4E5968]">
+                          {trendMonthSplit.monthLabel} 총 지출
+                        </span>
+                        <span className="text-[16px] md:text-[19px] font-extrabold text-[#181C23] tabular-nums leading-tight mt-0.5">
                           {mask(formatCompactKRW(trendMonthSplit.totalExpense, { omitWon: true }))}
                         </span>
                       </div>
                     </div>
                   );
                 })()}
+              </div>
 
-                <div className="flex-1 min-w-0 flex flex-col gap-2.5">
-                  <div className="w-full h-2.5 rounded-full bg-[#E5E8EB] overflow-hidden flex gap-0.5">
-                    {trendMonthSplit.fixed > 0 && (
-                      <div
-                        className="h-full bg-[#0059B9] transition-all"
-                        style={{ width: `${trendMonthSplit.fixedRatio}%` }}
-                      />
-                    )}
-                    {trendMonthSplit.variable > 0 && (
-                      <div
-                        className="h-full bg-[#60A5FA] transition-all"
-                        style={{ width: `${trendMonthSplit.varRatio}%` }}
-                      />
-                    )}
+              <div className="w-full flex flex-col gap-2.5">
+                <div className="w-full h-3 rounded-full bg-[#E5E8EB] overflow-hidden flex gap-0.5">
+                  {trendMonthSplit.fixed > 0 && (
+                    <div
+                      className="h-full bg-[#0059B9] transition-all"
+                      style={{ width: `${trendMonthSplit.fixedRatio}%` }}
+                    />
+                  )}
+                  {trendMonthSplit.variable > 0 && (
+                    <div
+                      className="h-full bg-[#60A5FA] transition-all"
+                      style={{ width: `${trendMonthSplit.varRatio}%` }}
+                    />
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-1.5 text-[13px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[#4E5968]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#0059B9]" aria-hidden="true" />
+                      고정비 ({trendMonthSplit.fixedRatio}%)
+                    </span>
+                    <span className="font-semibold text-[#181C23] tabular-nums">
+                      {mask(formatManUnit(trendMonthSplit.fixed, true))}
+                    </span>
                   </div>
-
-                  <div className="flex flex-col gap-1.5 text-[12px]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[#4E5968]">
-                        <span className="w-2 h-2 rounded-full bg-[#0059B9]" aria-hidden="true" />
-                        고정비 ({trendMonthSplit.fixedRatio}%)
-                      </span>
-                      <span className="font-semibold text-[#181C23] tabular-nums">
-                        {mask(formatManUnit(trendMonthSplit.fixed, true))}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[#4E5968]">
-                        <span className="w-2 h-2 rounded-full bg-[#60A5FA]" aria-hidden="true" />
-                        변동비 ({trendMonthSplit.varRatio}%)
-                      </span>
-                      <span className="font-semibold text-[#181C23] tabular-nums">
-                        {mask(formatManUnit(trendMonthSplit.variable, true))}
-                      </span>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-2 text-[#4E5968]">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#60A5FA]" aria-hidden="true" />
+                      변동비 ({trendMonthSplit.varRatio}%)
+                    </span>
+                    <span className="font-semibold text-[#181C23] tabular-nums">
+                      {mask(formatManUnit(trendMonthSplit.variable, true))}
+                    </span>
                   </div>
                 </div>
               </div>
