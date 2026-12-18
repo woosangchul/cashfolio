@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import {
   Home,
@@ -114,9 +115,14 @@ export default function AppShell({
         <div className="flex flex-col gap-8">
           {/* Brand Identity */}
           <div className="flex items-center gap-3 px-1">
-            <div className="w-9 h-9 rounded-[12px] bg-[#0059B9] flex items-center justify-center text-white shrink-0">
-              <span className="text-[12px] font-medium">자산</span>
-            </div>
+            <Image
+              src="/icon-192.png"
+              alt={brandName}
+              width={36}
+              height={36}
+              className="w-9 h-9 rounded-[12px] object-cover shrink-0"
+              priority
+            />
             <div className="flex flex-col min-w-0">
               <span className="text-[15px] font-bold text-[#181C23] truncate" title={userEmail}>
                 {brandName}
@@ -175,9 +181,14 @@ export default function AppShell({
         {/* Mobile Sticky Header */}
         <header className="md:hidden sticky top-0 z-20 bg-[#F2F4F6]/95 backdrop-blur px-4 py-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="w-8 h-8 rounded-[12px] bg-[#0059B9] flex items-center justify-center text-white shrink-0">
-              <span className="text-[12px] font-medium">자산</span>
-            </div>
+            <Image
+              src="/icon-192.png"
+              alt={brandName}
+              width={32}
+              height={32}
+              className="w-8 h-8 rounded-[12px] object-cover shrink-0"
+              priority
+            />
             <div className="flex items-center gap-1.5 min-w-0">
               <h1 className="text-[15px] font-bold text-[#181C23] whitespace-nowrap">
                 {activeTab === 'transactions' ? '소비 내역' : brandName}

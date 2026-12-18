@@ -5,6 +5,13 @@ export const metadata: Metadata = {
   title: '우리집 자산 — 자산 총괄 대시보드',
   description: '고정비·변동비 가계부와 국내외 주식 포트폴리오 통합 자산관리',
   manifest: '/manifest.json',
+  icons: {
+    icon: [
+      { url: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
 };
 
 export const viewport: Viewport = {

@@ -1,7 +1,8 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
-import { Eye, EyeOff, Sparkles, Wallet } from 'lucide-react';
+import { Eye, EyeOff, Sparkles } from 'lucide-react';
 import { getAuthCallbackUrl, getSafeNextPath, setAuthNextCookie } from '@/lib/authRedirect';
 import { clearDemoCookie, enableDemoCookie } from '@/lib/demoData';
 import { createClient } from '@/lib/supabase/client';
@@ -152,9 +153,14 @@ export default function LoginClient({ initialError, nextPath = '/' }: LoginClien
   return (
     <main className="min-h-screen flex items-center justify-center p-5 bg-[#F7F8FA]">
       <div className="w-full max-w-[420px] bg-white border border-[#ECEEF2] rounded-3xl p-7 sm:p-8 shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-[#3182F6]/10 text-[#3182F6] flex items-center justify-center mb-5">
-          <Wallet className="w-6 h-6" strokeWidth={1.75} />
-        </div>
+        <Image
+          src="/icon-192.png"
+          alt="자산가계부"
+          width={48}
+          height={48}
+          className="w-12 h-12 rounded-2xl object-cover mb-5"
+          priority
+        />
 
         <h1 className="text-2xl font-bold tracking-tight text-[#191F28]">
           현금흐름부터 주식까지
