@@ -616,7 +616,176 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          MOBILE TIER 2: Progressive Disclosure Chart Card (추이 | 배분)
+          TIER 2: Cashflow & Budgets (Desktop 2-col | Mobile Budget Card)
+      ====================================================================== */}
+      <section aria-label="소비, 예산 및 목표 관리" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
+        {/* Desktop Left: Monthly Spending & Cashflow */}
+        <article className="hidden md:flex col-span-12 lg:col-span-6 bg-white rounded-[24px] p-6 flex-col justify-between gap-4">
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[17px] font-bold text-[#181C23]">이번 달 소비 · 현금흐름</h2>
+              <p className="text-[13px] text-[#4E5968]">고정비 · 변동비 및 최근 6개월 수입 · 지출</p>
+            </div>
+            <span className="text-[12px] font-medium text-[#0059B9] bg-[#E8F3FF] px-2.5 py-1 rounded-full tabular-nums">
+              고정비 {monthSummary.fixedRatio}%
+            </span>
+          </header>
+
+          {/* Segmented Allocation Bar */}
+          <div className="flex flex-col gap-3 bg-[#F7F8FA] rounded-[16px] p-4">
+            <div className="w-full h-3 rounded-full overflow-hidden flex gap-0.5">
+              <div className="bg-[#4E5968] h-full transition-all" style={{ width: `${monthSummary.fixedBarPct}%` }} />
+              <div className="bg-[#3182F6] h-full transition-all" style={{ width: `${monthSummary.varBarPct}%` }} />
+              <div className="bg-[#027E4D] h-full transition-all" style={{ width: `${monthSummary.saveBarPct}%` }} />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[12px] text-[#4E5968]">고정비</span>
+                <span className="text-[13px] font-semibold text-[#181C23] tabular-nums">
+                  {mask(formatKRW(monthSummary.fixed))}
+                </span>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[12px] text-[#4E5968]">변동비</span>
+                <span className="text-[13px] font-semibold text-[#0059B9] tabular-nums">
+                  {mask(formatKRW(monthSummary.variable))}
+                </span>
+              </div>
+              <div className="flex flex-col gap-0.5 text-right">
+                <span className="text-[12px] text-[#4E5968]">
+                  {monthSummary.investTransfer > 0 ? '투자이체' : '잔여저축'}
+                </span>
+                <span className="text-[13px] font-semibold text-[#027E4D] tabular-nums">
+                  {mask(formatKRW(monthSummary.effectiveSaveOrInvest))}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 6-Month Grouped Bar Chart (Green = 수입, Blue = 지출) */}
+          <div className="grid grid-cols-6 gap-3 items-end pt-2">
+            {cashflowBars.map((bar, idx) => {
+              const isCurrent = idx === cashflowBars.length - 1;
+              return (
+                <div
+                  key={bar.key}
+                  className="flex flex-col items-center gap-1.5"
+                  title={`${bar.label} 수입 ${mask(formatKRW(bar.income))} / 지출 ${mask(formatKRW(bar.expense))}`}
+                >
+                  <div className="flex items-end gap-1 h-24">
+                    <div
+                      className="w-2.5 bg-[#027E4D] rounded-t-[4px] transition-all"
+                      style={{ height: `${bar.incomePct}%` }}
+                    />
+                    <div
+                      className="w-2.5 bg-[#3182F6] rounded-t-[4px] transition-all"
+                      style={{ height: `${bar.expensePct}%` }}
+                    />
+                  </div>
+                  <span
+                    className={`text-[12px] ${
+                      isCurrent ? 'text-[#181C23] font-semibold' : 'text-[#4E5968]'
+                    }`}
+                  >
+                    {bar.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </article>
+
+        {/* Category Budget (Desktop & Mobile unified, adaptive padding/layout) */}
+        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
+          <header className="flex items-center md:items-start justify-between md:flex-col gap-1">
+            <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
+              <span className="md:hidden">이번 달 예산</span>
+              <span className="hidden md:inline">카테고리 예산</span>
+            </h2>
+            <p className="text-[12px] md:text-[13px] text-[#4E5968]">
+              {budgetSummary.totalBudget === 0 ? (
+                '설정에서 카테고리별 월 예산을 지정할 수 있어요'
+              ) : budgetSummary.remaining >= 0 ? (
+                <>
+                  <span className="md:hidden text-[#0059B9] font-semibold tabular-nums">
+                    {mask(formatKRW(budgetSummary.remaining))} 남음
+                  </span>
+                  <span className="hidden md:inline">
+                    이번 달{' '}
+                    <span className="text-[#0059B9] font-semibold tabular-nums">
+                      {mask(formatKRW(budgetSummary.remaining))}
+                    </span>{' '}
+                    더 쓸 수 있어요 (하루 약{' '}
+                    <span className="tabular-nums">{mask(formatKRW(budgetSummary.dailyAllowance))}</span>)
+                  </span>
+                </>
+              ) : (
+                <span className="text-[#C93945] font-semibold tabular-nums">
+                  예산보다 {mask(formatKRW(Math.abs(budgetSummary.remaining)))} 초과했어요
+                </span>
+              )}
+            </p>
+          </header>
+
+          <ul className="flex flex-col gap-3">
+            {budgetSummary.items.length === 0 ? (
+              <li className="py-8 text-center text-sm text-[#858E9A]">
+                이번 달 지출 및 예산 내역이 없습니다.
+              </li>
+            ) : (
+              budgetSummary.items.map((cat) => {
+                const isNearLimit = cat.budget > 0 && cat.pct >= 85;
+                const barWidth = cat.budget > 0 ? Math.min(100, cat.pct) : 100;
+                return (
+                  <li key={cat.id} className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[14px] font-medium text-[#181C23] truncate">
+                          {cat.name}{' '}
+                          <span className="hidden md:inline text-[#4E5968]">
+                            · {cat.default_expense_type === 'FIXED' ? '고정' : '변동'}
+                          </span>
+                        </span>
+                        {isNearLimit && (
+                          <span className="text-[11px] font-medium text-[#C93945] bg-[#FFF0F1] px-2 py-0.5 rounded-full shrink-0">
+                            {cat.pct >= 100 ? '예산 초과' : '한도 임박'}
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[13px] font-semibold tabular-nums shrink-0 ${
+                          isNearLimit ? 'text-[#C93945]' : 'text-[#181C23]'
+                        }`}
+                      >
+                        {mask(formatKRW(cat.spent))}
+                        {cat.budget > 0 && (
+                          <span className="text-[#4E5968] font-normal">
+                            {' '}
+                            / {mask(formatKRW(cat.budget))}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    {cat.budget > 0 && (
+                      <div className="w-full h-2 rounded-full bg-[#F7F8FA] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isNearLimit ? 'bg-[#C93945]' : 'bg-[#3182F6]'
+                          }`}
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </article>
+      </section>
+
+      {/* =====================================================================
+          MOBILE TIER 3: Progressive Disclosure Chart Card (추이 | 배분)
       ====================================================================== */}
       <section aria-label="자산 추이와 배분" className="md:hidden">
         <article className="bg-white rounded-[24px] p-5 flex flex-col gap-4">
@@ -724,7 +893,7 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          DESKTOP TIER 2: Growth Trend (7 cols) & Asset Allocation Donut (5 cols)
+          DESKTOP TIER 3: Growth Trend (7 cols) & Asset Allocation Donut (5 cols)
       ====================================================================== */}
       <section aria-label="자산 추이와 배분" className="hidden md:grid grid-cols-12 gap-5 items-stretch">
         {/* Net Worth Growth Chart */}
@@ -1003,7 +1172,7 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          MOBILE TIER 3: Tabbed Holdings (계좌 · 부채 | 주식 · ETF)
+          MOBILE TIER 4: Tabbed Holdings (계좌 · 부채 | 주식 · ETF)
       ====================================================================== */}
       <section aria-label="내 계좌와 주식" className="md:hidden">
         <article className="bg-white rounded-[24px] p-5 flex flex-col gap-3">
@@ -1120,7 +1289,7 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          DESKTOP TIER 3: Core Holdings (Accounts & Debt | Stocks & ETFs)
+          DESKTOP TIER 4: Core Holdings (Accounts & Debt | Stocks & ETFs)
       ====================================================================== */}
       <section aria-label="계좌 및 투자 보유 현황" className="hidden md:grid grid-cols-12 gap-5 items-stretch">
         {/* Accounts & Debt */}
@@ -1276,175 +1445,6 @@ export default function DashboardView({
                   </div>
                 </li>
               ))
-            )}
-          </ul>
-        </article>
-      </section>
-
-      {/* =====================================================================
-          TIER 4: Cashflow & Budgets (Desktop 2-col | Mobile Budget Card)
-      ====================================================================== */}
-      <section aria-label="소비, 예산 및 목표 관리" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
-        {/* Desktop Left: Monthly Spending & Cashflow */}
-        <article className="hidden md:flex col-span-12 lg:col-span-6 bg-white rounded-[24px] p-6 flex-col justify-between gap-4">
-          <header className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 className="text-[17px] font-bold text-[#181C23]">이번 달 소비 · 현금흐름</h2>
-              <p className="text-[13px] text-[#4E5968]">고정비 · 변동비 및 최근 6개월 수입 · 지출</p>
-            </div>
-            <span className="text-[12px] font-medium text-[#0059B9] bg-[#E8F3FF] px-2.5 py-1 rounded-full tabular-nums">
-              고정비 {monthSummary.fixedRatio}%
-            </span>
-          </header>
-
-          {/* Segmented Allocation Bar */}
-          <div className="flex flex-col gap-3 bg-[#F7F8FA] rounded-[16px] p-4">
-            <div className="w-full h-3 rounded-full overflow-hidden flex gap-0.5">
-              <div className="bg-[#4E5968] h-full transition-all" style={{ width: `${monthSummary.fixedBarPct}%` }} />
-              <div className="bg-[#3182F6] h-full transition-all" style={{ width: `${monthSummary.varBarPct}%` }} />
-              <div className="bg-[#027E4D] h-full transition-all" style={{ width: `${monthSummary.saveBarPct}%` }} />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[12px] text-[#4E5968]">고정비</span>
-                <span className="text-[13px] font-semibold text-[#181C23] tabular-nums">
-                  {mask(formatKRW(monthSummary.fixed))}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[12px] text-[#4E5968]">변동비</span>
-                <span className="text-[13px] font-semibold text-[#0059B9] tabular-nums">
-                  {mask(formatKRW(monthSummary.variable))}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5 text-right">
-                <span className="text-[12px] text-[#4E5968]">
-                  {monthSummary.investTransfer > 0 ? '투자이체' : '잔여저축'}
-                </span>
-                <span className="text-[13px] font-semibold text-[#027E4D] tabular-nums">
-                  {mask(formatKRW(monthSummary.effectiveSaveOrInvest))}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* 6-Month Grouped Bar Chart (Green = 수입, Blue = 지출) */}
-          <div className="grid grid-cols-6 gap-3 items-end pt-2">
-            {cashflowBars.map((bar, idx) => {
-              const isCurrent = idx === cashflowBars.length - 1;
-              return (
-                <div
-                  key={bar.key}
-                  className="flex flex-col items-center gap-1.5"
-                  title={`${bar.label} 수입 ${mask(formatKRW(bar.income))} / 지출 ${mask(formatKRW(bar.expense))}`}
-                >
-                  <div className="flex items-end gap-1 h-24">
-                    <div
-                      className="w-2.5 bg-[#027E4D] rounded-t-[4px] transition-all"
-                      style={{ height: `${bar.incomePct}%` }}
-                    />
-                    <div
-                      className="w-2.5 bg-[#3182F6] rounded-t-[4px] transition-all"
-                      style={{ height: `${bar.expensePct}%` }}
-                    />
-                  </div>
-                  <span
-                    className={`text-[12px] ${
-                      isCurrent ? 'text-[#181C23] font-semibold' : 'text-[#4E5968]'
-                    }`}
-                  >
-                    {bar.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </article>
-
-        {/* Category Budget (Desktop & Mobile unified, adaptive padding/layout) */}
-        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
-          <header className="flex items-center md:items-start justify-between md:flex-col gap-1">
-            <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
-              <span className="md:hidden">이번 달 예산</span>
-              <span className="hidden md:inline">카테고리 예산</span>
-            </h2>
-            <p className="text-[12px] md:text-[13px] text-[#4E5968]">
-              {budgetSummary.totalBudget === 0 ? (
-                '설정에서 카테고리별 월 예산을 지정할 수 있어요'
-              ) : budgetSummary.remaining >= 0 ? (
-                <>
-                  <span className="md:hidden text-[#0059B9] font-semibold tabular-nums">
-                    {mask(formatKRW(budgetSummary.remaining))} 남음
-                  </span>
-                  <span className="hidden md:inline">
-                    이번 달{' '}
-                    <span className="text-[#0059B9] font-semibold tabular-nums">
-                      {mask(formatKRW(budgetSummary.remaining))}
-                    </span>{' '}
-                    더 쓸 수 있어요 (하루 약{' '}
-                    <span className="tabular-nums">{mask(formatKRW(budgetSummary.dailyAllowance))}</span>)
-                  </span>
-                </>
-              ) : (
-                <span className="text-[#C93945] font-semibold tabular-nums">
-                  예산보다 {mask(formatKRW(Math.abs(budgetSummary.remaining)))} 초과했어요
-                </span>
-              )}
-            </p>
-          </header>
-
-          <ul className="flex flex-col gap-3">
-            {budgetSummary.items.length === 0 ? (
-              <li className="py-8 text-center text-sm text-[#858E9A]">
-                이번 달 지출 및 예산 내역이 없습니다.
-              </li>
-            ) : (
-              budgetSummary.items.map((cat) => {
-                const isNearLimit = cat.budget > 0 && cat.pct >= 85;
-                const barWidth = cat.budget > 0 ? Math.min(100, cat.pct) : 100;
-                return (
-                  <li key={cat.id} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[14px] font-medium text-[#181C23] truncate">
-                          {cat.name}{' '}
-                          <span className="hidden md:inline text-[#4E5968]">
-                            · {cat.default_expense_type === 'FIXED' ? '고정' : '변동'}
-                          </span>
-                        </span>
-                        {isNearLimit && (
-                          <span className="text-[11px] font-medium text-[#C93945] bg-[#FFF0F1] px-2 py-0.5 rounded-full shrink-0">
-                            {cat.pct >= 100 ? '예산 초과' : '한도 임박'}
-                          </span>
-                        )}
-                      </div>
-                      <span
-                        className={`text-[13px] font-semibold tabular-nums shrink-0 ${
-                          isNearLimit ? 'text-[#C93945]' : 'text-[#181C23]'
-                        }`}
-                      >
-                        {mask(formatKRW(cat.spent))}
-                        {cat.budget > 0 && (
-                          <span className="text-[#4E5968] font-normal">
-                            {' '}
-                            / {mask(formatKRW(cat.budget))}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                    {cat.budget > 0 && (
-                      <div className="w-full h-2 rounded-full bg-[#F7F8FA] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isNearLimit ? 'bg-[#C93945]' : 'bg-[#3182F6]'
-                          }`}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
-              })
             )}
           </ul>
         </article>

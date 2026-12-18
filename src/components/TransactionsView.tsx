@@ -115,6 +115,7 @@ export default function TransactionsView({
   const [filter, setFilter] = useState<Filter>('ALL');
   const [importing, setImporting] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [selectedTrend, setSelectedTrend] = useState<{ baseMonth: string; key: string } | null>(null);
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
   const monthNum = Number(monthKey.split('-')[1]);
@@ -137,11 +138,13 @@ export default function TransactionsView({
   const spendingStats = useMemo(() => {
     let fixed = 0;
     let variable = 0;
+    let expenseCount = 0;
     let uncategorizedSpent = 0;
     const catSpent = new Map<string, number>();
 
     monthAllTxs.forEach((t) => {
       if (t.flow_type === 'EXPENSE') {
+        expenseCount += 1;
         if (t.expense_type === 'FIXED') fixed += t.amount;
         else variable += t.amount;
         if (t.category_id) {
@@ -161,22 +164,6 @@ export default function TransactionsView({
       .filter((t) => t.trans_date.startsWith(prevKey) && t.flow_type === 'EXPENSE')
       .reduce((s, t) => s + t.amount, 0);
     const vsPrev = totalExpense - prevExpense;
-
-    const categoryRows = categories
-      .filter((c) => c.flow_type === 'EXPENSE')
-      .map((c) => {
-        const budget = c.monthly_budget;
-        const spent = catSpent.get(c.id) ?? 0;
-        const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
-        const remaining = budget - spent;
-        return { ...c, budget, spent, pct, remaining };
-      })
-      .filter((c) => c.budget > 0 || c.spent > 0)
-      .sort((a, b) => b.pct - a.pct || b.spent - a.spent);
-
-    const totalBudget = categoryRows.reduce((s, c) => s + c.budget, 0);
-    const remainingBudget = totalBudget - totalExpense;
-    const budgetUsedPct = totalBudget > 0 ? Math.round((totalExpense / totalBudget) * 100) : 0;
 
     const spentCategoryRows = [
       ...categories
@@ -209,62 +196,116 @@ export default function TransactionsView({
     const daysInMonth = new Date(y, m, 0).getDate();
     const now = new Date();
     const isCurrent = now.getFullYear() === y && now.getMonth() + 1 === m;
-    const daysLeft = isCurrent ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
-    const dailyAllowance = remainingBudget > 0 ? Math.round(remainingBudget / daysLeft) : 0;
+    const elapsedDays = isCurrent ? Math.max(1, now.getDate()) : daysInMonth;
+    const dailyAvgExpense = totalExpense > 0 ? Math.round(totalExpense / elapsedDays) : 0;
 
-    const topAlertCat = categoryRows[0] ?? null;
+    const topSpentCat =
+      spentCategoryRows[0] && spentCategoryRows[0].spent > 0 ? spentCategoryRows[0] : null;
 
     return {
       fixed,
       variable,
+      expenseCount,
       totalExpense,
       fixedRatio,
       varRatio,
       prevExpense,
       vsPrev,
-      categoryRows,
       spentCategoryRows,
-      totalBudget,
-      remainingBudget,
-      budgetUsedPct,
-      dailyAllowance,
-      topAlertCat,
+      dailyAvgExpense,
+      topSpentCat,
     };
   }, [monthAllTxs, transactions, monthKey, categories]);
 
-  // 최근 6개월 지출 추이
+  // 최근 6개월 지출 추이 (고정비 / 변동비 비율 포함)
   const sixMonthBars = useMemo(() => {
     const keys = Array.from({ length: 6 }, (_, i) => shiftMonth(monthKey, i - 5));
     const rows = keys.map((k) => {
-      const sum = transactions
-        .filter((t) => t.trans_date.startsWith(k) && t.flow_type === 'EXPENSE')
-        .reduce((s, t) => s + t.amount, 0);
+      let fixed = 0;
+      let variable = 0;
+      transactions.forEach((t) => {
+        if (t.trans_date.startsWith(k) && t.flow_type === 'EXPENSE') {
+          if (t.expense_type === 'FIXED') fixed += t.amount;
+          else variable += t.amount;
+        }
+      });
+      const sum = fixed + variable;
+      const fixedPct = sum > 0 ? Math.round((fixed / sum) * 100) : 0;
+      const variablePct = sum > 0 ? 100 - fixedPct : 0;
       return {
         key: k,
         label: `${Number(k.split('-')[1])}월`,
         amount: sum,
+        fixed,
+        variable,
+        fixedPct,
+        variablePct,
         man: Math.round(sum / 10_000),
       };
     });
 
-    const maxVal = Math.max(spendingStats.totalBudget, ...rows.map((r) => r.amount), 1);
-    const budgetLineBottomPct =
-      spendingStats.totalBudget > 0
-        ? Math.min(99, Math.max(12, Math.round((spendingStats.totalBudget / maxVal) * 100)))
-        : 75;
+    const maxVal = Math.max(...rows.map((r) => r.amount), 1);
     const avg6m = rows.reduce((s, r) => s + r.amount, 0) / rows.length;
 
     return {
       rows: rows.map((r, idx) => ({
         ...r,
-        heightPct: r.amount > 0 ? Math.max(10, Math.round((r.amount / maxVal) * 100)) : 6,
+        heightPct: r.amount > 0 ? Math.max(12, Math.round((r.amount / maxVal) * 100)) : 6,
         isCurrent: idx === rows.length - 1,
-        isOver: spendingStats.totalBudget > 0 && r.amount > spendingStats.totalBudget,
       })),
-      budgetLineBottomPct,
       avg6m,
     };
-  }, [monthKey, transactions, spendingStats.totalBudget]);
+  }, [monthKey, transactions]);
+
+  const activeTrendBar = useMemo(() => {
+    const targetKey =
+      selectedTrend && selectedTrend.baseMonth === monthKey ? selectedTrend.key : monthKey;
+    return (
+      sixMonthBars.rows.find((r) => r.key === targetKey) ??
+      sixMonthBars.rows[sixMonthBars.rows.length - 1]
+    );
+  }, [selectedTrend, monthKey, sixMonthBars.rows]);
+
+  const activeTrendKey = activeTrendBar?.key ?? monthKey;
+
+  const trendMonthSplit = useMemo(() => {
+    let fixed = 0;
+    let variable = 0;
+    const fixedItems: Transaction[] = [];
+    const variableItems: Transaction[] = [];
+
+    transactions.forEach((t) => {
+      if (t.trans_date.startsWith(activeTrendKey) && t.flow_type === 'EXPENSE') {
+        if (t.expense_type === 'FIXED') {
+          fixed += t.amount;
+          fixedItems.push(t);
+        } else {
+          variable += t.amount;
+          variableItems.push(t);
+        }
+      }
+    });
+
+    fixedItems.sort((a, b) => b.amount - a.amount);
+    variableItems.sort((a, b) => b.amount - a.amount);
+
+    const totalExpense = fixed + variable;
+    const fixedRatio = totalExpense > 0 ? Math.round((fixed / totalExpense) * 100) : 0;
+    const varRatio = totalExpense > 0 ? 100 - fixedRatio : 0;
+    const monthLabel = `${Number(activeTrendKey.split('-')[1])}월`;
+
+    return {
+      key: activeTrendKey,
+      monthLabel,
+      fixed,
+      variable,
+      totalExpense,
+      fixedRatio,
+      varRatio,
+      fixedItems,
+      variableItems,
+    };
+  }, [transactions, activeTrendKey]);
 
   // 지난달 반복 고정비 일괄 불러오기
   const handleImportRecurring = async () => {
@@ -322,26 +363,21 @@ export default function TransactionsView({
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {/* =====================================================================
-          TIER 1: Hero Monthly Spending & Budget Summary + 3 KPIs
+          TIER 1: Hero Monthly Spending Summary + 3 KPIs
       ====================================================================== */}
-      <section aria-label="이번 달 예산 및 지출 요약" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
+      <section aria-label="이번 달 지출 요약" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
         {/* Hero Spending Card (4 cols) */}
         <article className="col-span-12 lg:col-span-4 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] font-semibold text-[#4E5968]">{monthNum}월 총 지출</span>
             <span
               className={`inline-flex items-center px-2.5 py-1 rounded-full text-[12px] font-medium tabular-nums whitespace-nowrap ${
-                spendingStats.budgetUsedPct > 100
-                  ? 'bg-[#FFF0F1] text-[#C93945]'
-                  : 'bg-[#E8F3FF] text-[#0059B9]'
+                spendingStats.vsPrev <= 0
+                  ? 'bg-[#E8FAF2] text-[#027E4D]'
+                  : 'bg-[#FFF0F1] text-[#C93945]'
               }`}
             >
-              <span className="md:hidden">
-                {spendingStats.remainingBudget >= 0
-                  ? `${mask(formatKRW(spendingStats.remainingBudget))} 남음`
-                  : `${mask(formatKRW(Math.abs(spendingStats.remainingBudget)))} 초과`}
-              </span>
-              <span className="hidden md:inline">예산 {spendingStats.budgetUsedPct}% 사용</span>
+              전월 대비 {mask(formatCompactKRW(spendingStats.vsPrev, { showSign: true }))}
             </span>
           </div>
 
@@ -350,42 +386,26 @@ export default function TransactionsView({
               {mask(formatCompactKRW(spendingStats.totalExpense))}
             </p>
             <p className="text-[13px] text-[#4E5968]">
-              <span className="md:hidden">
-                하루 약{' '}
-                <span className="text-[#0059B9] font-semibold tabular-nums">
-                  {mask(formatKRW(spendingStats.dailyAllowance))}
-                </span>{' '}
-                더 쓸 수 있어요
-              </span>
-              <span className="hidden md:inline">
-                남은 예산{' '}
-                <span className="text-[#0059B9] font-semibold tabular-nums">
-                  {mask(formatKRW(spendingStats.remainingBudget))}
-                </span>{' '}
-                · 지난달보다{' '}
-                <span
-                  className={`font-semibold tabular-nums ${
-                    spendingStats.vsPrev <= 0 ? 'text-[#027E4D]' : 'text-[#C93945]'
-                  }`}
-                >
-                  {mask(formatCompactKRW(spendingStats.vsPrev, { showSign: true }))}
-                </span>
-              </span>
+              하루 평균{' '}
+              <span className="text-[#0059B9] font-semibold tabular-nums">
+                {mask(formatKRW(spendingStats.dailyAvgExpense))}
+              </span>{' '}
+              지출 · 총 {spendingStats.expenseCount}건
             </p>
           </div>
 
           {/* Desktop Footer */}
           <div className="hidden md:flex pt-3 border-t border-[#E5E8EB] items-center justify-between gap-3 text-[12px] font-medium text-[#4E5968] tabular-nums">
             <span>
-              월 총예산{' '}
+              지난달 지출{' '}
               <strong className="text-[#181C23] font-semibold">
-                {mask(formatCompactKRW(spendingStats.totalBudget, { omitWon: true }))}
+                {mask(formatCompactKRW(spendingStats.prevExpense, { omitWon: true }))}
               </strong>
             </span>
             <span>
-              일 권장{' '}
+              고정 · 변동{' '}
               <strong className="text-[#0059B9] font-semibold">
-                {mask(formatKRW(spendingStats.dailyAllowance))}
+                {spendingStats.fixedRatio}% : {spendingStats.varRatio}%
               </strong>
             </span>
           </div>
@@ -405,9 +425,13 @@ export default function TransactionsView({
               </span>
             </div>
             <div className="flex flex-col gap-0.5 text-right">
-              <span className="text-[12px] text-[#4E5968]">예산 사용</span>
-              <span className="text-[13px] font-semibold text-[#0059B9] tabular-nums">
-                {spendingStats.budgetUsedPct}%
+              <span className="text-[12px] text-[#4E5968]">전월 대비</span>
+              <span
+                className={`text-[13px] font-semibold tabular-nums ${
+                  spendingStats.vsPrev <= 0 ? 'text-[#027E4D]' : 'text-[#C93945]'
+                }`}
+              >
+                {mask(formatCompactKRW(spendingStats.vsPrev, { showSign: true, omitWon: true }))}
               </span>
             </div>
           </div>
@@ -447,42 +471,25 @@ export default function TransactionsView({
 
           <div className="h-full bg-white rounded-[24px] p-5 flex flex-col justify-between gap-3">
             <header className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-[#4E5968] whitespace-nowrap">예산 주의</span>
-              <span
-                className={`text-[12px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap ${
-                  spendingStats.topAlertCat && spendingStats.topAlertCat.pct >= 85
-                    ? 'text-[#C93945] bg-[#FFF0F1]'
-                    : 'text-[#027E4D] bg-[#E8FAF2]'
-                }`}
-              >
-                {spendingStats.topAlertCat && spendingStats.topAlertCat.pct >= 85
-                  ? spendingStats.topAlertCat.pct >= 100
-                    ? '예산 초과'
-                    : '한도 임박'
-                  : '안정적'}
+              <span className="text-[13px] font-semibold text-[#4E5968] whitespace-nowrap">최다 지출</span>
+              <span className="text-[12px] font-medium text-[#0059B9] bg-[#E8F3FF] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                {spendingStats.topSpentCat ? `비중 ${spendingStats.topSpentCat.sharePct}%` : '내역 없음'}
               </span>
             </header>
             <div className="flex flex-col gap-1">
-              <p
-                className={`font-display text-[24px] leading-[32px] tracking-[-0.4px] font-bold truncate ${
-                  spendingStats.topAlertCat && spendingStats.topAlertCat.pct >= 85
-                    ? 'text-[#C93945]'
-                    : 'text-[#181C23]'
-                }`}
-              >
-                {spendingStats.topAlertCat?.name ?? '없음'}
+              <p className="font-display text-[24px] leading-[32px] tracking-[-0.4px] font-bold text-[#181C23] truncate">
+                {spendingStats.topSpentCat?.name ?? '없음'}
               </p>
               <p className="text-[13px] text-[#4E5968]">
-                {spendingStats.topAlertCat && spendingStats.topAlertCat.budget > 0 ? (
+                {spendingStats.topSpentCat ? (
                   <>
-                    {spendingStats.topAlertCat.pct}% 사용 (
-                    <span className="tabular-nums">
-                      {mask(formatKRW(Math.max(0, spendingStats.topAlertCat.remaining)))}
+                    <span className="tabular-nums font-medium text-[#181C23]">
+                      {mask(formatKRW(spendingStats.topSpentCat.spent))}
                     </span>{' '}
-                    남음)
+                    사용
                   </>
                 ) : (
-                  '예산 대비 여유 있음'
+                  '이번 달 지출 내역이 없습니다'
                 )}
               </p>
             </div>
@@ -500,85 +507,161 @@ export default function TransactionsView({
             <div className="flex flex-col gap-0.5 md:gap-1">
               <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">월별 지출 추이</h2>
               <p className="text-[12px] md:text-[13px] text-[#4E5968]">
-                점선 월예산 목표 ({mask(formatManUnit(spendingStats.totalBudget, true))})
+                최근 6개월 고정 · 변동 지출 흐름
               </p>
             </div>
-            <span
-              className={`text-[12px] font-medium px-2.5 py-1 rounded-full whitespace-nowrap ${
-                spendingStats.remainingBudget >= 0
-                  ? 'text-[#027E4D] bg-[#E8FAF2]'
-                  : 'text-[#C93945] bg-[#FFF0F1]'
-              }`}
-            >
-              {spendingStats.remainingBudget >= 0 ? '예산 이내' : '예산 초과'}
+            <span className="text-[12px] font-medium px-2.5 py-1 rounded-full whitespace-nowrap text-[#4E5968] bg-[#F7F8FA]">
+              최근 6개월
             </span>
           </header>
 
-          {/* 6-Month Bar Chart with Budget Target Line */}
-          <div className="pt-2">
+          {/* Fixed vs Variable Legend */}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#4E5968]">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#0059B9]" aria-hidden="true" />
+                고정비
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#60A5FA]" aria-hidden="true" />
+                변동비
+              </span>
+            </div>
+            <span className="text-[11px] text-[#858E9A]">월 선택 시 아래 구성 연동</span>
+          </div>
+
+          {/* 6-Month Stacked Bar Chart */}
+          <div>
             <div className="relative h-[124px]">
-              {spendingStats.totalBudget > 0 && (
-                <div
-                  className="border-t border-dashed border-[#D0D5DD] w-full absolute inset-x-0 pointer-events-none"
-                  style={{ bottom: `${sixMonthBars.budgetLineBottomPct}px` }}
-                />
-              )}
               <div className="grid grid-cols-6 gap-2 md:gap-3 items-end h-full">
-                {sixMonthBars.rows.map((bar) => (
-                  <div key={bar.key} className="flex flex-col items-center justify-end h-full">
-                    <span
-                      className={`text-[11px] font-medium tabular-nums leading-none mb-1.5 ${
-                        bar.isCurrent ? 'text-[#0059B9] font-semibold' : 'text-[#4E5968]'
-                      }`}
+                {sixMonthBars.rows.map((bar) => {
+                  const isActive = activeTrendBar?.key === bar.key;
+                  const fixedColor = isActive ? 'bg-[#0059B9]' : 'bg-[#0059B9]/45';
+                  const variableColor = isActive ? 'bg-[#60A5FA]' : 'bg-[#60A5FA]/45';
+
+                  return (
+                    <button
+                      key={bar.key}
+                      type="button"
+                      onClick={() => setSelectedTrend({ baseMonth: monthKey, key: bar.key })}
+                      aria-pressed={isActive}
+                      title={`${bar.label} 총 ${formatManUnit(bar.amount, true)} (고정 ${bar.fixedPct}% · 변동 ${bar.variablePct}%)`}
+                      className="flex flex-col items-center justify-end h-full cursor-pointer group focus:outline-none"
                     >
-                      {hideAmounts ? '••' : bar.man}
-                    </span>
-                    <div
-                      className={`w-5 md:w-6 rounded-[6px] transition-all ${
-                        bar.isOver
-                          ? 'bg-[#C93945]'
-                          : bar.isCurrent
-                          ? 'bg-[#3182F6]'
-                          : 'bg-[#E6E8F2]'
-                      }`}
-                      style={{ height: `${bar.heightPct}px` }}
-                    />
-                  </div>
-                ))}
+                      <span
+                        className={`text-[11px] font-medium tabular-nums leading-none mb-1.5 ${
+                          isActive ? 'text-[#0059B9] font-semibold' : 'text-[#4E5968]'
+                        }`}
+                      >
+                        {hideAmounts ? '••' : bar.man}
+                      </span>
+
+                      {bar.amount > 0 ? (
+                        <div
+                          className={`w-5 md:w-6 rounded-[6px] overflow-hidden flex flex-col transition-all ${
+                            isActive ? 'ring-2 ring-[#0059B9]/25' : 'group-hover:opacity-90'
+                          }`}
+                          style={{ height: `${bar.heightPct}px` }}
+                        >
+                          {bar.variable > 0 && (
+                            <div
+                              className={`w-full ${variableColor}`}
+                              style={{ height: `${bar.variablePct}%` }}
+                            />
+                          )}
+                          {bar.fixed > 0 && (
+                            <div
+                              className={`w-full ${fixedColor} ${
+                                bar.variable > 0 ? 'border-t border-white/80' : ''
+                              }`}
+                              style={{ height: `${bar.fixedPct}%` }}
+                            />
+                          )}
+                        </div>
+                      ) : (
+                        <div className="w-5 md:w-6 h-[6px] rounded-[6px] bg-[#E6E8F2]" />
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="grid grid-cols-6 gap-2 md:gap-3 mt-2">
-              {sixMonthBars.rows.map((bar) => (
-                <span
-                  key={bar.key}
-                  className={`text-center text-[12px] ${
-                    bar.isCurrent ? 'text-[#181C23] font-bold' : 'text-[#4E5968]'
-                  }`}
-                >
-                  {bar.label}
-                </span>
-              ))}
+              {sixMonthBars.rows.map((bar) => {
+                const isActive = activeTrendBar?.key === bar.key;
+                return (
+                  <button
+                    key={bar.key}
+                    type="button"
+                    onClick={() => setSelectedTrend({ baseMonth: monthKey, key: bar.key })}
+                    className="flex flex-col items-center gap-0.5 cursor-pointer"
+                  >
+                    <span
+                      className={`text-[12px] leading-tight ${
+                        isActive ? 'text-[#181C23] font-bold' : 'text-[#4E5968]'
+                      }`}
+                    >
+                      {bar.label}
+                    </span>
+                    <span
+                      className={`text-[10px] tabular-nums leading-tight ${
+                        isActive ? 'text-[#0059B9] font-semibold' : 'text-[#858E9A]'
+                      }`}
+                    >
+                      {bar.amount > 0 ? `${bar.fixedPct}:${bar.variablePct}` : '-'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <footer className="grid grid-cols-2 gap-3 bg-[#F7F8FA] rounded-[16px] p-3.5 md:p-4">
-            <div className="flex flex-col gap-1">
-              <span className="text-[12px] text-[#4E5968]">6개월 평균 지출</span>
-              <span className="text-[15px] font-bold text-[#181C23] tabular-nums">
-                {mask(formatManUnit(sixMonthBars.avg6m, true))}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 text-right">
-              <span className="text-[12px] text-[#4E5968]">
-                {spendingStats.vsPrev <= 0 ? '전월 대비 절감' : '전월 대비 증가'}
-              </span>
-              <span
-                className={`text-[15px] font-bold tabular-nums ${
-                  spendingStats.vsPrev <= 0 ? 'text-[#027E4D]' : 'text-[#C93945]'
-                }`}
-              >
-                {mask(formatCompactKRW(spendingStats.vsPrev, { showSign: true }))}
-              </span>
+          <footer className="bg-[#F7F8FA] rounded-[16px] p-3.5 md:p-4 flex flex-col gap-3">
+            {activeTrendBar && (
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#E5E8EB] text-[12px]">
+                <span className="font-semibold text-[#181C23] shrink-0">
+                  {activeTrendBar.label} 구성
+                </span>
+                <div className="flex items-center gap-3 tabular-nums flex-wrap justify-end">
+                  <span className="inline-flex items-center gap-1 text-[#4E5968]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#0059B9]" aria-hidden="true" />
+                    고정{' '}
+                    <strong className="text-[#181C23] font-semibold">
+                      {mask(formatManUnit(activeTrendBar.fixed, true))}
+                    </strong>
+                    <span className="text-[#0059B9] font-medium">({activeTrendBar.fixedPct}%)</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[#4E5968]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA]" aria-hidden="true" />
+                    변동{' '}
+                    <strong className="text-[#181C23] font-semibold">
+                      {mask(formatManUnit(activeTrendBar.variable, true))}
+                    </strong>
+                    <span className="text-[#3182F6] font-medium">({activeTrendBar.variablePct}%)</span>
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <span className="text-[12px] text-[#4E5968]">6개월 평균 지출</span>
+                <span className="text-[15px] font-bold text-[#181C23] tabular-nums">
+                  {mask(formatManUnit(sixMonthBars.avg6m, true))}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 text-right">
+                <span className="text-[12px] text-[#4E5968]">
+                  {spendingStats.vsPrev <= 0 ? '전월 대비 절감' : '전월 대비 증가'}
+                </span>
+                <span
+                  className={`text-[15px] font-bold tabular-nums ${
+                    spendingStats.vsPrev <= 0 ? 'text-[#027E4D]' : 'text-[#C93945]'
+                  }`}
+                >
+                  {mask(formatCompactKRW(spendingStats.vsPrev, { showSign: true }))}
+                </span>
+              </div>
             </div>
           </footer>
         </article>
@@ -664,6 +747,223 @@ export default function TransactionsView({
       </section>
 
       {/* =====================================================================
+          Fixed vs Variable Expense Diagram & Item Breakdown (Synced with Trend)
+      ====================================================================== */}
+      <section aria-label="고정비 변동비 구성">
+        <article className="bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4 md:gap-5">
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
+                  {trendMonthSplit.monthLabel} 고정비 · 변동비 구성
+                </h2>
+                {activeTrendKey !== monthKey && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTrend(null)}
+                    className="text-[11px] font-medium text-[#0059B9] bg-[#F7F8FA] hover:bg-[#E8F3FF] px-2 py-0.5 rounded-full transition-colors cursor-pointer"
+                  >
+                    {monthNum}월로 돌아가기
+                  </button>
+                )}
+              </div>
+              <p className="hidden md:block text-[13px] text-[#4E5968]">
+                월별 지출 추이에서 선택한 월의 고정비 · 변동비 비중과 세부 항목
+              </p>
+            </div>
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#E8F3FF] text-[#0059B9] text-[12px] font-medium tabular-nums whitespace-nowrap shrink-0">
+              고정 {trendMonthSplit.fixedRatio}% · 변동 {trendMonthSplit.varRatio}%
+            </span>
+          </header>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 md:gap-5 items-start">
+            {/* Diagram Panel: Donut + Ratio Bar */}
+            <div className="lg:col-span-4 bg-[#F7F8FA] rounded-[16px] p-4 flex flex-col gap-4">
+              <div className="flex items-center gap-4">
+                {(() => {
+                  const r = 38;
+                  const circumference = 2 * Math.PI * r;
+                  const fixedLen =
+                    trendMonthSplit.totalExpense > 0
+                      ? (trendMonthSplit.fixed / trendMonthSplit.totalExpense) * circumference
+                      : 0;
+                  const varLen =
+                    trendMonthSplit.totalExpense > 0 ? circumference - fixedLen : 0;
+                  return (
+                    <div className="relative w-24 h-24 shrink-0 flex items-center justify-center">
+                      <svg
+                        viewBox="0 0 100 100"
+                        className="w-24 h-24 -rotate-90"
+                        role="img"
+                        aria-label="고정비 변동비 비율 도넛 차트"
+                      >
+                        <circle
+                          cx="50"
+                          cy="50"
+                          r={r}
+                          fill="none"
+                          stroke="#E5E8EB"
+                          strokeWidth="12"
+                        />
+                        {fixedLen > 0 && (
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r={r}
+                            fill="none"
+                            stroke="#0059B9"
+                            strokeWidth="12"
+                            strokeDasharray={`${fixedLen} ${circumference}`}
+                            strokeDashoffset={0}
+                          />
+                        )}
+                        {varLen > 0 && (
+                          <circle
+                            cx="50"
+                            cy="50"
+                            r={r}
+                            fill="none"
+                            stroke="#60A5FA"
+                            strokeWidth="12"
+                            strokeDasharray={`${varLen} ${circumference}`}
+                            strokeDashoffset={-fixedLen}
+                          />
+                        )}
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span className="text-[10px] font-medium text-[#4E5968]">총 지출</span>
+                        <span className="text-[13px] font-bold text-[#181C23] tabular-nums">
+                          {mask(formatCompactKRW(trendMonthSplit.totalExpense, { omitWon: true }))}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                <div className="flex-1 min-w-0 flex flex-col gap-2.5">
+                  <div className="w-full h-2.5 rounded-full bg-[#E5E8EB] overflow-hidden flex gap-0.5">
+                    {trendMonthSplit.fixed > 0 && (
+                      <div
+                        className="h-full bg-[#0059B9] transition-all"
+                        style={{ width: `${trendMonthSplit.fixedRatio}%` }}
+                      />
+                    )}
+                    {trendMonthSplit.variable > 0 && (
+                      <div
+                        className="h-full bg-[#60A5FA] transition-all"
+                        style={{ width: `${trendMonthSplit.varRatio}%` }}
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5 text-[12px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[#4E5968]">
+                        <span className="w-2 h-2 rounded-full bg-[#0059B9]" aria-hidden="true" />
+                        고정비 ({trendMonthSplit.fixedRatio}%)
+                      </span>
+                      <span className="font-semibold text-[#181C23] tabular-nums">
+                        {mask(formatManUnit(trendMonthSplit.fixed, true))}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[#4E5968]">
+                        <span className="w-2 h-2 rounded-full bg-[#60A5FA]" aria-hidden="true" />
+                        변동비 ({trendMonthSplit.varRatio}%)
+                      </span>
+                      <span className="font-semibold text-[#181C23] tabular-nums">
+                        {mask(formatManUnit(trendMonthSplit.variable, true))}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Item Breakdown Lists (Fixed & Variable) */}
+            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
+              {([
+                {
+                  key: 'FIXED' as const,
+                  title: '고정비 항목',
+                  dotColor: 'bg-[#0059B9]',
+                  amountColor: 'text-[#0059B9]',
+                  total: trendMonthSplit.fixed,
+                  items: trendMonthSplit.fixedItems,
+                  emptyText: `${trendMonthSplit.monthLabel} 고정비 항목이 없습니다.`,
+                },
+                {
+                  key: 'VARIABLE' as const,
+                  title: '변동비 항목',
+                  dotColor: 'bg-[#60A5FA]',
+                  amountColor: 'text-[#3182F6]',
+                  total: trendMonthSplit.variable,
+                  items: trendMonthSplit.variableItems,
+                  emptyText: `${trendMonthSplit.monthLabel} 변동비 항목이 없습니다.`,
+                },
+              ]).map((group) => {
+                return (
+                  <div
+                    key={group.key}
+                    className="bg-[#F7F8FA] rounded-[16px] p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E5E8EB]">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-2 h-2 rounded-full ${group.dotColor}`} aria-hidden="true" />
+                        <span className="text-[13px] font-bold text-[#181C23]">
+                          {group.title}
+                        </span>
+                        <span className="text-[11px] font-medium text-[#4E5968] tabular-nums">
+                          {group.items.length}건
+                        </span>
+                      </div>
+                      <span className={`text-[13px] font-bold tabular-nums ${group.amountColor}`}>
+                        {mask(formatKRW(group.total))}
+                      </span>
+                    </div>
+
+                    {group.items.length === 0 ? (
+                      <p className="py-4 text-center text-[12px] text-[#858E9A]">
+                        {group.emptyText}
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-2 max-h-[252px] overflow-y-auto pr-1">
+                        {group.items.map((t) => {
+                          const catName = getCategoryName(t.category_id, t.flow_type);
+                          const dateShort = t.trans_date.slice(5).replace('-', '.');
+                          return (
+                            <li key={t.id}>
+                              <button
+                                type="button"
+                                onClick={() => setEditingTx(t)}
+                                className="w-full flex items-center justify-between gap-2 text-left rounded-[10px] px-1.5 py-1 hover:bg-white transition-colors cursor-pointer"
+                              >
+                                <div className="flex flex-col min-w-0">
+                                  <span className="text-[13px] font-medium text-[#181C23] truncate">
+                                    {t.memo || catName}
+                                  </span>
+                                  <span className="text-[11px] text-[#4E5968] truncate">
+                                    {dateShort} · {catName}
+                                  </span>
+                                </div>
+                                <span className="text-[13px] font-semibold text-[#181C23] tabular-nums shrink-0">
+                                  {mask(formatKRW(t.amount))}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </article>
+      </section>
+
+      {/* =====================================================================
           TIER 3: Detailed Expense Ledger
       ====================================================================== */}
       <section aria-label="지출 상세 내역">
@@ -745,7 +1045,7 @@ export default function TransactionsView({
               조건에 해당하는 거래 내역이 없습니다.
             </p>
           ) : (
-            <ul className="flex flex-col divide-y divide-[#E5E8EB]">
+            <ul className="flex flex-col divide-y divide-[#E5E8EB] max-h-[610px] md:max-h-[650px] overflow-y-auto pr-1">
               {filteredTxs.map((t) => {
                 const catName = getCategoryName(t.category_id, t.flow_type);
                 const visual = getTxVisual(catName, t.flow_type);
@@ -851,7 +1151,6 @@ export default function TransactionsView({
           accounts={accounts}
           categories={categories}
           editingTransaction={editingTx}
-          remainingBudget={spendingStats.remainingBudget}
           onClose={() => setEditingTx(null)}
           onSubmit={(payload) => onUpdate(editingTx.id, payload)}
           onDelete={() => onDelete(editingTx.id)}

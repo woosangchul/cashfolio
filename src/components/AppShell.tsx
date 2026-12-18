@@ -180,7 +180,7 @@ export default function AppShell({
             </div>
             <div className="flex items-center gap-1.5 min-w-0">
               <h1 className="text-[15px] font-bold text-[#181C23] whitespace-nowrap">
-                {activeTab === 'transactions' ? '소비 · 예산' : brandName}
+                {activeTab === 'transactions' ? '소비 내역' : brandName}
               </h1>
               <div className="inline-flex items-center text-[12px] font-medium text-[#4E5968] tabular-nums shrink-0">
                 <button
