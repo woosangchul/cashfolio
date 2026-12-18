@@ -178,8 +178,10 @@ export default function AppShell({
             <div className="w-8 h-8 rounded-[12px] bg-[#0059B9] flex items-center justify-center text-white shrink-0">
               <span className="text-[12px] font-medium">자산</span>
             </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <h1 className="text-[14px] font-bold text-[#181C23] whitespace-nowrap">{brandName}</h1>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <h1 className="text-[15px] font-bold text-[#181C23] whitespace-nowrap">
+                {activeTab === 'transactions' ? '소비 · 예산' : brandName}
+              </h1>
               <div className="inline-flex items-center text-[12px] font-medium text-[#4E5968] tabular-nums shrink-0">
                 <button
                   type="button"
@@ -452,7 +454,7 @@ export default function AppShell({
         <button
           type="button"
           onClick={() => setQuickAddOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-3 rounded-[12px] bg-[#0059B9] hover:bg-[#1071E5] text-white shadow-lg transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-3 rounded-full bg-[#0059B9] hover:bg-[#1071E5] text-white shadow-lg transition-colors cursor-pointer"
         >
           <Plus className="w-[18px] h-[18px]" strokeWidth={2.2} />
           <span className="text-[13px] font-semibold">내역 쓰기</span>

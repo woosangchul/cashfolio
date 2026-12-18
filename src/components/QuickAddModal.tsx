@@ -28,6 +28,7 @@ interface Props {
   onClose: () => void;
   onSubmit: (payload: TransactionInput) => Promise<void>;
   onBatchSubmit?: (items: TransactionInput[]) => Promise<void>;
+  onDelete?: () => Promise<void>;
 }
 
 const FLOW_LABELS: Record<FlowType, string> = {
@@ -54,6 +55,7 @@ export default function QuickAddModal({
   onClose,
   onSubmit,
   onBatchSubmit,
+  onDelete,
 }: Props) {
   const isEditMode = Boolean(editingTransaction);
   const [flowType, setFlowType] = useState<FlowType>(editingTransaction?.flow_type ?? 'EXPENSE');
@@ -761,6 +763,25 @@ export default function QuickAddModal({
 
         {/* Footer Actions */}
         <footer className="flex items-center gap-3 pt-1">
+          {isEditMode && onDelete && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={async () => {
+                if (!confirm('이 거래를 삭제할까요?')) return;
+                setSaving(true);
+                try {
+                  await onDelete();
+                  onClose();
+                } finally {
+                  setSaving(false);
+                }
+              }}
+              className="px-4 py-3 rounded-[12px] bg-[#FFF0F1] text-[#C93945] hover:bg-[#FFE0E3] text-[13px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+            >
+              삭제
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

@@ -34,6 +34,18 @@ interface Props {
 
 type Filter = 'ALL' | 'VARIABLE' | 'FIXED' | 'INCOME' | 'TRANSFER';
 
+function formatManUnit(amount: number, includeWon = false): string {
+  const abs = Math.abs(amount);
+  if (abs < 10_000) {
+    return formatKRW(amount);
+  }
+  const manVal = Math.round(amount / 1_000) / 10;
+  const formatted = Number.isInteger(manVal)
+    ? manVal.toLocaleString('ko-KR')
+    : manVal.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${formatted}만${includeWon ? '원' : ''}`;
+}
+
 function getTxVisual(categoryName: string, flowType: Transaction['flow_type']) {
   if (flowType === 'INCOME') {
     return {
@@ -212,7 +224,7 @@ export default function TransactionsView({
     const maxVal = Math.max(spendingStats.totalBudget, ...rows.map((r) => r.amount), 1);
     const budgetLineBottomPct =
       spendingStats.totalBudget > 0
-        ? Math.min(92, Math.max(15, Math.round((spendingStats.totalBudget / maxVal) * 100)))
+        ? Math.min(99, Math.max(12, Math.round((spendingStats.totalBudget / maxVal) * 100)))
         : 75;
     const avg6m = rows.reduce((s, r) => s + r.amount, 0) / rows.length;
 
@@ -498,10 +510,10 @@ export default function TransactionsView({
               type="button"
               disabled={savingBudgets}
               onClick={() => void handleOpenBudgetEdit()}
-              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1 text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50 ${
                 editingBudgets
-                  ? 'bg-[#0059B9] text-white'
-                  : 'bg-[#E8F3FF] text-[#0059B9] hover:bg-[#BDDEFD]'
+                  ? 'px-3 py-1 rounded-full bg-[#0059B9] text-white'
+                  : 'text-[#0059B9] md:px-3 md:py-1 md:rounded-full md:bg-[#E8F3FF] md:hover:bg-[#BDDEFD]'
               }`}
             >
               {editingBudgets ? (
@@ -580,13 +592,28 @@ export default function TransactionsView({
                             isWarning ? 'text-[#C93945]' : 'text-[#181C23]'
                           }`}
                         >
-                          {mask(formatKRW(cat.spent))}
-                          {cat.budget > 0 && (
-                            <span className="text-[#4E5968] font-normal">
-                              {' '}
-                              / {mask(formatKRW(cat.budget))}
-                            </span>
-                          )}
+                          <span className="md:hidden">
+                            {mask(formatManUnit(cat.spent))}
+                            {cat.budget > 0 && (
+                              <span
+                                className={
+                                  isWarning ? 'text-[#C93945]/80 font-medium' : 'text-[#4E5968] font-normal'
+                                }
+                              >
+                                {' '}
+                                / {mask(formatManUnit(cat.budget))}
+                              </span>
+                            )}
+                          </span>
+                          <span className="hidden md:inline">
+                            {mask(formatKRW(cat.spent))}
+                            {cat.budget > 0 && (
+                              <span className="text-[#4E5968] font-normal">
+                                {' '}
+                                / {mask(formatKRW(cat.budget))}
+                              </span>
+                            )}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -607,7 +634,7 @@ export default function TransactionsView({
                     )}
 
                     {highlightCard && (
-                      <span className="text-[12px] font-medium text-[#C93945] tabular-nums">
+                      <span className="hidden md:block text-[12px] font-medium text-[#C93945] tabular-nums">
                         {cat.remaining >= 0
                           ? `잔여 예산 ${mask(formatKRW(cat.remaining))} · ${
                               cat.default_expense_type === 'FIXED' ? '고정' : '변동'
@@ -622,13 +649,13 @@ export default function TransactionsView({
           </ul>
         </article>
 
-        {/* 6-Month Spending Trend (Desktop) */}
-        <article className="hidden md:flex col-span-12 lg:col-span-5 bg-white rounded-[24px] p-6 flex-col justify-between gap-4">
+        {/* 6-Month Spending Trend (Mobile + Desktop) */}
+        <article className="flex col-span-12 lg:col-span-5 bg-white rounded-[24px] p-5 md:p-6 flex-col justify-between gap-4">
           <header className="flex items-start justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <h2 className="text-[17px] font-bold text-[#181C23]">월별 지출 추이</h2>
-              <p className="text-[13px] text-[#4E5968]">
-                점선 월예산 목표 ({mask(formatCompactKRW(spendingStats.totalBudget))})
+            <div className="flex flex-col gap-0.5 md:gap-1">
+              <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">월별 지출 추이</h2>
+              <p className="text-[12px] md:text-[13px] text-[#4E5968]">
+                점선 월예산 목표 ({mask(formatManUnit(spendingStats.totalBudget, true))})
               </p>
             </div>
             <span
@@ -643,54 +670,63 @@ export default function TransactionsView({
           </header>
 
           {/* 6-Month Bar Chart with Budget Target Line */}
-          <div className="relative pt-4">
-            {spendingStats.totalBudget > 0 && (
-              <div
-                className="border-t border-dashed border-[#858E9A] w-full absolute inset-x-0 pointer-events-none"
-                style={{ bottom: `${28 + Math.round((sixMonthBars.budgetLineBottomPct / 100) * 140)}px` }}
-              />
-            )}
-            <div className="grid grid-cols-6 gap-3 items-end h-44 pt-4">
+          <div className="pt-2">
+            <div className="relative h-[124px]">
+              {spendingStats.totalBudget > 0 && (
+                <div
+                  className="border-t border-dashed border-[#D0D5DD] w-full absolute inset-x-0 pointer-events-none"
+                  style={{ bottom: `${sixMonthBars.budgetLineBottomPct}px` }}
+                />
+              )}
+              <div className="grid grid-cols-6 gap-2 md:gap-3 items-end h-full">
+                {sixMonthBars.rows.map((bar) => (
+                  <div key={bar.key} className="flex flex-col items-center justify-end h-full">
+                    <span
+                      className={`text-[11px] font-medium tabular-nums leading-none mb-1.5 ${
+                        bar.isCurrent ? 'text-[#0059B9] font-semibold' : 'text-[#4E5968]'
+                      }`}
+                    >
+                      {hideAmounts ? '••' : bar.man}
+                    </span>
+                    <div
+                      className={`w-5 md:w-6 rounded-[6px] transition-all ${
+                        bar.isOver
+                          ? 'bg-[#C93945]'
+                          : bar.isCurrent
+                          ? 'bg-[#3182F6]'
+                          : 'bg-[#E6E8F2]'
+                      }`}
+                      style={{ height: `${bar.heightPct}px` }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-6 gap-2 md:gap-3 mt-2">
               {sixMonthBars.rows.map((bar) => (
-                <div key={bar.key} className="flex flex-col items-center gap-1 h-full justify-end">
-                  <span
-                    className={`text-[11px] font-medium tabular-nums ${
-                      bar.isCurrent ? 'text-[#0059B9] font-semibold' : 'text-[#4E5968]'
-                    }`}
-                  >
-                    {hideAmounts ? '••' : bar.man}
-                  </span>
-                  <div
-                    className={`w-6 rounded-t-[6px] transition-all ${
-                      bar.isOver
-                        ? 'bg-[#C93945]'
-                        : bar.isCurrent
-                        ? 'bg-[#3182F6]'
-                        : 'bg-[#E6E8F2]'
-                    }`}
-                    style={{ height: `${bar.heightPct}%` }}
-                  />
-                  <span
-                    className={`text-[12px] ${
-                      bar.isCurrent ? 'text-[#181C23] font-semibold' : 'text-[#4E5968]'
-                    }`}
-                  >
-                    {bar.label}
-                  </span>
-                </div>
+                <span
+                  key={bar.key}
+                  className={`text-center text-[12px] ${
+                    bar.isCurrent ? 'text-[#181C23] font-bold' : 'text-[#4E5968]'
+                  }`}
+                >
+                  {bar.label}
+                </span>
               ))}
             </div>
           </div>
 
-          <footer className="grid grid-cols-2 gap-3 bg-[#F7F8FA] rounded-[16px] p-4">
+          <footer className="grid grid-cols-2 gap-3 bg-[#F7F8FA] rounded-[16px] p-3.5 md:p-4">
             <div className="flex flex-col gap-1">
               <span className="text-[12px] text-[#4E5968]">6개월 평균 지출</span>
               <span className="text-[15px] font-bold text-[#181C23] tabular-nums">
-                {mask(formatCompactKRW(sixMonthBars.avg6m))}
+                {mask(formatManUnit(sixMonthBars.avg6m, true))}
               </span>
             </div>
             <div className="flex flex-col gap-1 text-right">
-              <span className="text-[12px] text-[#4E5968]">전월 대비 증감</span>
+              <span className="text-[12px] text-[#4E5968]">
+                {spendingStats.vsPrev <= 0 ? '전월 대비 절감' : '전월 대비 증가'}
+              </span>
               <span
                 className={`text-[15px] font-bold tabular-nums ${
                   spendingStats.vsPrev <= 0 ? 'text-[#027E4D]' : 'text-[#C93945]'
@@ -708,11 +744,39 @@ export default function TransactionsView({
       ====================================================================== */}
       <section aria-label="지출 상세 내역">
         <article className="bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
-          <header className="flex flex-wrap items-center justify-between gap-3">
+          {/* Mobile Header */}
+          <header className="md:hidden flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-bold text-[#181C23]">최근 지출 내역</h2>
+            <div role="tablist" aria-label="지출 유형 필터" className="inline-flex items-center p-1 rounded-full bg-[#F7F8FA] gap-0.5">
+              {([
+                ['ALL', '전체'],
+                ['VARIABLE', '변동'],
+                ['FIXED', '고정'],
+              ] as [Filter, string][]).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={`px-2.5 py-1 rounded-full text-[12px] transition-colors cursor-pointer ${
+                    filter === key
+                      ? 'bg-white text-[#181C23] font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.04)]'
+                      : 'text-[#4E5968] font-medium hover:text-[#181C23]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </header>
+
+          {/* Desktop Header */}
+          <header className="hidden md:flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">최근 지출 내역</h2>
-                <p className="hidden md:block text-[13px] text-[#4E5968]">{dateRangeText}</p>
+                <h2 className="text-[17px] font-bold text-[#181C23]">최근 지출 내역</h2>
+                <p className="text-[13px] text-[#4E5968]">{dateRangeText}</p>
               </div>
               <button
                 type="button"
@@ -722,8 +786,7 @@ export default function TransactionsView({
                 title="지난달에 등록한 반복 고정비를 이번 달로 불러옵니다"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${importing ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">지난달 고정비 불러오기</span>
-                <span className="sm:hidden">고정비 불러오기</span>
+                <span>지난달 고정비 불러오기</span>
               </button>
             </div>
 
@@ -741,7 +804,7 @@ export default function TransactionsView({
                   role="tab"
                   aria-selected={filter === key}
                   onClick={() => setFilter(key)}
-                  className={`px-2.5 md:px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
+                  className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
                     filter === key
                       ? 'bg-white text-[#181C23] font-semibold'
                       : 'text-[#4E5968] hover:text-[#181C23]'
@@ -768,7 +831,8 @@ export default function TransactionsView({
                 return (
                   <li
                     key={t.id}
-                    className="flex items-center justify-between gap-3 py-3 md:px-2 rounded-[12px] hover:bg-[#F7F8FA] transition-colors group"
+                    onClick={() => setEditingTx(t)}
+                    className="flex items-center justify-between gap-3 py-3 md:px-2 rounded-[12px] hover:bg-[#F7F8FA] transition-colors group cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="hidden md:inline-block font-mono-num text-[12px] font-semibold text-[#4E5968] w-12 shrink-0 tabular-nums">
@@ -784,14 +848,16 @@ export default function TransactionsView({
                           {t.memo || catName}
                         </span>
                         <span className="text-[12px] text-[#4E5968] truncate">
-                          <span className="md:hidden">{dateShort} · </span>
-                          {catName} · {getAccountName(t.account_id)}
-                          {t.flow_type === 'TRANSFER' && t.to_account_id
-                            ? ` → ${getAccountName(t.to_account_id)}`
-                            : ''}
-                          {t.expense_type === 'FIXED' && (
-                            <span className="md:hidden"> · 고정비</span>
-                          )}
+                          <span className="md:hidden">
+                            {dateShort} · {catName}
+                            {t.expense_type === 'FIXED' ? ' · 고정비' : ''}
+                          </span>
+                          <span className="hidden md:inline">
+                            {catName} · {getAccountName(t.account_id)}
+                            {t.flow_type === 'TRANSFER' && t.to_account_id
+                              ? ` → ${getAccountName(t.to_account_id)}`
+                              : ''}
+                          </span>
                         </span>
                       </div>
                     </div>
@@ -812,8 +878,11 @@ export default function TransactionsView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setEditingTx(t)}
-                        className="p-1.5 rounded-full text-[#858E9A] hover:text-[#0059B9] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingTx(t);
+                        }}
+                        className="hidden md:inline-flex p-1.5 rounded-full text-[#858E9A] hover:text-[#0059B9] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                         aria-label="수정"
                         title="거래 수정"
                       >
@@ -821,8 +890,11 @@ export default function TransactionsView({
                       </button>
                       <button
                         type="button"
-                        onClick={() => confirm('이 거래를 삭제할까요?') && onDelete(t.id)}
-                        className="p-1.5 rounded-full text-[#858E9A] hover:text-[#C93945] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (confirm('이 거래를 삭제할까요?')) void onDelete(t.id);
+                        }}
+                        className="hidden md:inline-flex p-1.5 rounded-full text-[#858E9A] hover:text-[#C93945] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
                         aria-label="삭제"
                         title="거래 삭제"
                       >
@@ -834,6 +906,18 @@ export default function TransactionsView({
               })}
             </ul>
           )}
+
+          <div className="md:hidden flex items-center justify-start pt-1">
+            <button
+              type="button"
+              onClick={handleImportRecurring}
+              disabled={importing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7F8FA] text-[#4E5968] hover:text-[#0059B9] text-[12px] font-medium transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${importing ? 'animate-spin' : ''}`} />
+              <span>지난달 고정비 불러오기</span>
+            </button>
+          </div>
         </article>
       </section>
 
@@ -846,6 +930,7 @@ export default function TransactionsView({
           remainingBudget={spendingStats.remainingBudget}
           onClose={() => setEditingTx(null)}
           onSubmit={(payload) => onUpdate(editingTx.id, payload)}
+          onDelete={() => onDelete(editingTx.id)}
         />
       )}
     </div>
