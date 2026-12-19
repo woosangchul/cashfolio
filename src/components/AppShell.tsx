@@ -5,8 +5,8 @@ import { useState } from 'react';
 import {
   Home,
   ReceiptText,
-  CandlestickChart,
   Landmark,
+  Layers,
   Settings,
   Menu,
   Plus,
@@ -25,7 +25,7 @@ import { useLedgerData } from '@/hooks/useLedgerData';
 import { formatMonthLabel, getMonthKey, shiftMonth } from '@/lib/format';
 import DashboardView, { type AppTab } from './DashboardView';
 import TransactionsView from './TransactionsView';
-import PortfolioView from './PortfolioView';
+import PortfolioLabView from './PortfolioLabView';
 import AccountsView from './AccountsView';
 import SettingsView from './SettingsView';
 import QuickAddModal from './QuickAddModal';
@@ -77,10 +77,10 @@ export default function AppShell({
     window.location.href = '/login';
   };
 
-  const desktopNavItems: { id: AppTab; label: string; icon: typeof Home }[] = [
+  const desktopNavItems: { id: AppTab; label: string; icon: typeof Home; badge?: string }[] = [
     { id: 'dashboard', label: '홈 · 전체', icon: Home },
     { id: 'transactions', label: '소비 내역', icon: ReceiptText },
-    { id: 'portfolio', label: '주식 · 투자', icon: CandlestickChart },
+    { id: 'portfolioLab', label: '포트폴리오 관리', icon: Layers },
     { id: 'accounts', label: '계좌 · 대출', icon: Landmark },
     { id: 'settings', label: '설정', icon: Settings },
   ];
@@ -88,7 +88,7 @@ export default function AppShell({
   const mobileNavItems: { id: AppTab; label: string; icon: typeof Home }[] = [
     { id: 'dashboard', label: '홈', icon: Home },
     { id: 'transactions', label: '소비', icon: ReceiptText },
-    { id: 'portfolio', label: '투자', icon: CandlestickChart },
+    { id: 'portfolioLab', label: '포트폴리오', icon: Layers },
     { id: 'accounts', label: '계좌', icon: Landmark },
     { id: 'settings', label: '전체', icon: Menu },
   ];
@@ -133,7 +133,7 @@ export default function AppShell({
 
           {/* Primary Navigation */}
           <nav aria-label="주 메뉴" className="flex flex-col gap-1">
-            {desktopNavItems.map(({ id, label, icon: Icon }) => {
+            {desktopNavItems.map(({ id, label, icon: Icon, badge }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -148,7 +148,12 @@ export default function AppShell({
                   }`}
                 >
                   <Icon className="w-5 h-5 shrink-0" strokeWidth={active ? 2.1 : 1.75} />
-                  <span>{label}</span>
+                  <span className="truncate flex-1">{label}</span>
+                  {badge && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#FFF8E6] text-[#B45309] text-[10px] font-bold shrink-0">
+                      {badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -410,21 +415,11 @@ export default function AppShell({
                   onUpdateCategoryBudgets={ledger.updateCategoryBudgets}
                 />
               )}
-              {activeTab === 'portfolio' && (
-                <PortfolioView
-                  accounts={ledger.accounts}
-                  holdings={ledger.holdings}
-                  prices={ledger.prices}
-                  transactions={ledger.transactions}
-                  categories={ledger.categories}
-                  monthKey={monthKey}
-                  usdKrw={ledger.usdKrw}
+              {activeTab === 'portfolioLab' && (
+                <PortfolioLabView
+                  householdId={ledger.activeHouseholdId}
+                  isDemo={isDemo}
                   hideAmounts={hideAmounts}
-                  targetAlloc={ledger.settings.target_alloc}
-                  taxLimit={ledger.settings.tax_limit}
-                  onSaveTaxLimit={(tax_limit) => ledger.updateHouseholdSettings({ tax_limit })}
-                  onUpsertHolding={ledger.upsertHolding}
-                  onDeleteHolding={ledger.deleteHolding}
                 />
               )}
               {activeTab === 'accounts' && (
@@ -472,10 +467,10 @@ export default function AppShell({
         </button>
       </div>
 
-      {/* Mobile Bottom 5-Tab Bar */}
+      {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="하단 탭 바"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E8EB] px-2 py-2 grid grid-cols-5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E8EB] px-1 py-2 grid grid-cols-5"
       >
         {mobileNavItems.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;

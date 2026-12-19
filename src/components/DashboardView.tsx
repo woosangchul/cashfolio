@@ -14,7 +14,7 @@ import type {
 import { formatCompactKRW, formatKRW, formatPercent, formatUSD, shiftMonth } from '@/lib/format';
 import { getAccountBadgeMeta } from './AccountsView';
 
-export type AppTab = 'dashboard' | 'transactions' | 'portfolio' | 'accounts' | 'settings';
+export type AppTab = 'dashboard' | 'transactions' | 'portfolioLab' | 'accounts' | 'settings';
 
 interface Props {
   monthKey: string;
@@ -499,7 +499,7 @@ export default function DashboardView({
           <div className="md:hidden grid grid-cols-3 gap-2 bg-[#F7F8FA] rounded-[16px] p-3">
             <button
               type="button"
-              onClick={() => onNavigateTab('portfolio')}
+              onClick={() => onNavigateTab('portfolioLab')}
               className="flex flex-col gap-0.5 text-left cursor-pointer"
             >
               <span className="text-[12px] font-medium text-[#4E5968]">투자 · 연금</span>
@@ -539,7 +539,7 @@ export default function DashboardView({
           {/* KPI 1: 투자 · 연금 */}
           <button
             type="button"
-            onClick={() => onNavigateTab('portfolio')}
+            onClick={() => onNavigateTab('portfolioLab')}
             className="h-full text-left bg-white hover:bg-[#F7F8FA] rounded-[24px] p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer"
           >
             <header className="flex items-center justify-between gap-2 w-full">
@@ -1203,7 +1203,7 @@ export default function DashboardView({
             </div>
             <button
               type="button"
-              onClick={() => onNavigateTab(mobileHoldTab === 'acct' ? 'accounts' : 'portfolio')}
+              onClick={() => onNavigateTab(mobileHoldTab === 'acct' ? 'accounts' : 'portfolioLab')}
               className="text-[12px] font-medium text-[#4E5968] hover:text-[#181C23] cursor-pointer"
             >
               전체 보기
