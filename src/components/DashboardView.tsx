@@ -1,7 +1,6 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { PieChart as PieChartIcon, TrendingUp } from 'lucide-react';
 import type {
   Account,
   Category,
@@ -62,8 +61,6 @@ export default function DashboardView({
   const [compareTarget, setCompareTarget] = useState(false);
   const [acctFilter, setAcctFilter] = useState<'all' | 'asset' | 'debt'>('all');
   const [stockFilter, setStockFilter] = useState<'all' | 'US' | 'KR'>('all');
-  const [mobileChartTab, setMobileChartTab] = useState<'trend' | 'alloc'>('trend');
-  const [mobileHoldTab, setMobileHoldTab] = useState<'acct' | 'stock'>('acct');
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
   const monthNum = Number(monthKey.split('-')[1]);
@@ -315,33 +312,6 @@ export default function DashboardView({
     const yMid = (minV + maxV) / 2;
     return { coords, netLine, assetLine, areaPath, ticks: [maxV, yMid, minV] };
   }, [activeTrendPoints]);
-
-  const mobileChart = useMemo(() => {
-    const pts = historySeries;
-    if (pts.length === 0) return null;
-    const vals = pts.map((p) => p.netWorth);
-    const rawMin = Math.min(...vals);
-    const rawMax = Math.max(...vals);
-    const span = rawMax - rawMin || Math.max(Math.abs(rawMax) * 0.1, 10_000_000);
-    const minV = rawMin - span * 0.15;
-    const maxV = rawMax + span * 0.12;
-    const range = maxV - minV || 1;
-
-    const xLeft = 14;
-    const xRight = 306;
-    const yTop = 18;
-    const yBottom = 96;
-
-    const coords = pts.map((p, idx) => {
-      const x = pts.length === 1 ? 160 : xLeft + (idx / (pts.length - 1)) * (xRight - xLeft);
-      const y = yBottom - ((p.netWorth - minV) / range) * (yBottom - yTop);
-      return { ...p, x, y };
-    });
-
-    const line = coords.map((c, i) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`).join(' ');
-    const area = `${line} L ${coords[coords.length - 1].x.toFixed(1)} ${yBottom} L ${coords[0].x.toFixed(1)} ${yBottom} Z`;
-    return { coords, line, area };
-  }, [historySeries]);
 
   // 6. 자산 배분 도넛 데이터
   const allocationSlices = useMemo(() => {
@@ -619,8 +589,8 @@ export default function DashboardView({
           TIER 2: Cashflow & Budgets (Desktop 2-col | Mobile Budget Card)
       ====================================================================== */}
       <section aria-label="소비, 예산 및 목표 관리" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
-        {/* Desktop Left: Monthly Spending & Cashflow */}
-        <article className="hidden md:flex col-span-12 lg:col-span-6 bg-white rounded-[24px] p-6 flex-col justify-between gap-4">
+        {/* Monthly Spending & Cashflow (Unified PC & Mobile) */}
+        <article className="flex col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex-col justify-between gap-4">
           <header className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold text-[#181C23]">이번 달 소비 · 현금흐름</h2>
@@ -695,29 +665,23 @@ export default function DashboardView({
           </div>
         </article>
 
-        {/* Category Budget (Desktop & Mobile unified, adaptive padding/layout) */}
+        {/* Category Budget (Unified PC & Mobile) */}
         <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
-          <header className="flex items-center md:items-start justify-between md:flex-col gap-1">
-            <h2 className="text-[15px] md:text-[17px] font-bold text-[#181C23]">
-              <span className="md:hidden">이번 달 예산</span>
-              <span className="hidden md:inline">카테고리 예산</span>
+          <header className="flex flex-col gap-1">
+            <h2 className="text-[16px] md:text-[17px] font-bold text-[#181C23]">
+              카테고리 예산
             </h2>
             <p className="text-[12px] md:text-[13px] text-[#4E5968]">
               {budgetSummary.totalBudget === 0 ? (
                 '설정에서 카테고리별 월 예산을 지정할 수 있어요'
               ) : budgetSummary.remaining >= 0 ? (
                 <>
-                  <span className="md:hidden text-[#0059B9] font-semibold tabular-nums">
-                    {mask(formatKRW(budgetSummary.remaining))} 남음
-                  </span>
-                  <span className="hidden md:inline">
-                    이번 달{' '}
-                    <span className="text-[#0059B9] font-semibold tabular-nums">
-                      {mask(formatKRW(budgetSummary.remaining))}
-                    </span>{' '}
-                    더 쓸 수 있어요 (하루 약{' '}
-                    <span className="tabular-nums">{mask(formatKRW(budgetSummary.dailyAllowance))}</span>)
-                  </span>
+                  이번 달{' '}
+                  <span className="text-[#0059B9] font-semibold tabular-nums">
+                    {mask(formatKRW(budgetSummary.remaining))}
+                  </span>{' '}
+                  더 쓸 수 있어요 (하루 약{' '}
+                  <span className="tabular-nums">{mask(formatKRW(budgetSummary.dailyAllowance))}</span>)
                 </>
               ) : (
                 <span className="text-[#C93945] font-semibold tabular-nums">
@@ -742,7 +706,7 @@ export default function DashboardView({
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[14px] font-medium text-[#181C23] truncate">
                           {cat.name}{' '}
-                          <span className="hidden md:inline text-[#4E5968]">
+                          <span className="text-[#4E5968]">
                             · {cat.default_expense_type === 'FIXED' ? '고정' : '변동'}
                           </span>
                         </span>
@@ -785,119 +749,12 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          MOBILE TIER 3: Progressive Disclosure Chart Card (추이 | 배분)
+          TIER 3: Growth Trend (7 cols) & Asset Allocation Donut (5 cols)
+          (Unified PC & Mobile)
       ====================================================================== */}
-      <section aria-label="자산 추이와 배분" className="md:hidden">
-        <article className="bg-white rounded-[24px] p-5 flex flex-col gap-4">
-          <header className="flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-[#181C23]">자산 리포트</h2>
-            <div role="tablist" aria-label="차트 전환" className="inline-flex items-center p-1 rounded-full bg-[#F7F8FA] gap-1">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileChartTab === 'trend'}
-                onClick={() => setMobileChartTab('trend')}
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
-                  mobileChartTab === 'trend'
-                    ? 'bg-white text-[#181C23] font-semibold'
-                    : 'text-[#4E5968]'
-                }`}
-              >
-                <TrendingUp className="w-3.5 h-3.5" />
-                추이
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileChartTab === 'alloc'}
-                onClick={() => setMobileChartTab('alloc')}
-                className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
-                  mobileChartTab === 'alloc'
-                    ? 'bg-white text-[#181C23] font-semibold'
-                    : 'text-[#4E5968]'
-                }`}
-              >
-                <PieChartIcon className="w-3.5 h-3.5" />
-                배분
-              </button>
-            </div>
-          </header>
-
-          {mobileChartTab === 'trend' && mobileChart ? (
-            <div className="flex flex-col gap-3">
-              <svg viewBox="0 0 320 120" className="w-full h-32 overflow-visible" role="img" aria-label="순자산 성장 추이">
-                <defs>
-                  <linearGradient id="mNetWorthFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#3182F6" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="#3182F6" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <line x1="10" y1="16" x2="310" y2="16" stroke="#E5E8EB" strokeWidth="1" />
-                <line x1="10" y1="56" x2="310" y2="56" stroke="#E5E8EB" strokeWidth="1" />
-                <line x1="10" y1="96" x2="310" y2="96" stroke="#E5E8EB" strokeWidth="1" />
-                <path d={mobileChart.area} fill="url(#mNetWorthFill)" />
-                <path d={mobileChart.line} fill="none" stroke="#3182F6" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                {mobileChart.coords.length > 0 && (
-                  <circle
-                    cx={mobileChart.coords[mobileChart.coords.length - 1].x}
-                    cy={mobileChart.coords[mobileChart.coords.length - 1].y}
-                    r="4.5"
-                    fill="#3182F6"
-                    stroke="#FFFFFF"
-                    strokeWidth="2"
-                  />
-                )}
-                {mobileChart.coords.length >= 3 && (
-                  <>
-                    <text x="14" y="114" textAnchor="start" fill="#4E5968" fontSize="11">
-                      {mobileChart.coords[0].label}
-                    </text>
-                    <text x="160" y="114" textAnchor="middle" fill="#4E5968" fontSize="11">
-                      {mobileChart.coords[Math.floor(mobileChart.coords.length / 2)].label}
-                    </text>
-                    <text x="306" y="114" textAnchor="end" fill="#181C23" fontWeight="700" fontSize="11">
-                      {mobileChart.coords[mobileChart.coords.length - 1].label}
-                    </text>
-                  </>
-                )}
-              </svg>
-              <div className="flex items-center justify-between pt-2 border-t border-[#E5E8EB]">
-                <span className="text-[12px] text-[#4E5968]">연간 순증가</span>
-                <span
-                  className={`text-[13px] font-semibold tabular-nums ${
-                    periodDelta.growth >= 0 ? 'text-[#C93945]' : 'text-[#0059B9]'
-                  }`}
-                >
-                  {mask(formatCompactKRW(periodDelta.growth, { showSign: true }))}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-2.5">
-              {allocationSlices.length === 0 ? (
-                <li className="py-6 text-center text-xs text-[#858E9A]">표시할 자산 배분 데이터가 없습니다.</li>
-              ) : (
-                allocationSlices.map((item) => (
-                  <li key={item.key} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                      <span className="text-[13px] text-[#181C23]">{item.name}</span>
-                    </div>
-                    <span className="text-[13px] font-semibold text-[#181C23] tabular-nums">{item.pct}%</span>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-        </article>
-      </section>
-
-      {/* =====================================================================
-          DESKTOP TIER 3: Growth Trend (7 cols) & Asset Allocation Donut (5 cols)
-      ====================================================================== */}
-      <section aria-label="자산 추이와 배분" className="hidden md:grid grid-cols-12 gap-5 items-stretch">
+      <section aria-label="자산 추이와 배분" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
         {/* Net Worth Growth Chart */}
-        <article className="col-span-12 lg:col-span-7 bg-white rounded-[24px] p-6 flex flex-col justify-between gap-4">
+        <article className="col-span-12 lg:col-span-7 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
           <header className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold text-[#181C23]">순자산 성장 추이</h2>
@@ -1050,7 +907,7 @@ export default function DashboardView({
         </article>
 
         {/* Asset Allocation Donut */}
-        <article className="col-span-12 lg:col-span-5 bg-white rounded-[24px] p-6 flex flex-col justify-between gap-4">
+        <article className="col-span-12 lg:col-span-5 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
           <header className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold text-[#181C23]">자산 배분 · 리밸런싱</h2>
@@ -1072,7 +929,7 @@ export default function DashboardView({
             </button>
           </header>
 
-          <div className="flex items-center gap-5">
+          <div className="flex flex-col sm:flex-row items-center gap-5">
             {/* Donut SVG */}
             <div className="relative w-32 h-32 shrink-0 flex items-center justify-center">
               <svg viewBox="0 0 120 120" className="w-32 h-32 -rotate-90" role="img" aria-label="자산 배분 도넛 차트">
@@ -1100,7 +957,7 @@ export default function DashboardView({
             </div>
 
             {/* Allocation Legend */}
-            <ul className="flex-1 flex flex-col gap-3">
+            <ul className="w-full sm:flex-1 flex flex-col gap-3">
               {allocationSlices.length === 0 ? (
                 <li className="text-xs text-[#858E9A]">자산 데이터가 없습니다.</li>
               ) : (
@@ -1142,7 +999,7 @@ export default function DashboardView({
           </div>
 
           {compareTarget && (
-            <div className="bg-[#F7F8FA] rounded-[16px] p-3 grid grid-cols-4 gap-2 text-[11px]">
+            <div className="bg-[#F7F8FA] rounded-[16px] p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
               {(
                 [
                   ['usStock', '해외'],
@@ -1172,129 +1029,13 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          MOBILE TIER 4: Tabbed Holdings (계좌 · 부채 | 주식 · ETF)
+          TIER 4: Core Holdings (Accounts & Debt | Stocks & ETFs)
+          (Unified PC & Mobile)
       ====================================================================== */}
-      <section aria-label="내 계좌와 주식" className="md:hidden">
-        <article className="bg-white rounded-[24px] p-5 flex flex-col gap-3">
-          <header className="flex items-center justify-between gap-2">
-            <div role="tablist" aria-label="보유 목록 전환" className="inline-flex items-center p-1 rounded-full bg-[#F7F8FA] gap-1">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileHoldTab === 'acct'}
-                onClick={() => setMobileHoldTab('acct')}
-                className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
-                  mobileHoldTab === 'acct' ? 'bg-white text-[#181C23] font-semibold' : 'text-[#4E5968]'
-                }`}
-              >
-                계좌 · 부채
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mobileHoldTab === 'stock'}
-                onClick={() => setMobileHoldTab('stock')}
-                className={`px-3 py-1 rounded-full text-[12px] font-medium transition-colors cursor-pointer ${
-                  mobileHoldTab === 'stock' ? 'bg-white text-[#181C23] font-semibold' : 'text-[#4E5968]'
-                }`}
-              >
-                주식 · ETF
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigateTab(mobileHoldTab === 'acct' ? 'accounts' : 'portfolioLab')}
-              className="text-[12px] font-medium text-[#4E5968] hover:text-[#181C23] cursor-pointer"
-            >
-              전체 보기
-            </button>
-          </header>
-
-          {mobileHoldTab === 'acct' ? (
-            <ul className="flex flex-col gap-2">
-              {filteredAccounts.slice(0, 4).map((acc, idx) => {
-                const meta = getAccountBadgeMeta(acc);
-                const showDivider = acc.isDebt && idx > 0 && !filteredAccounts[idx - 1].isDebt;
-                return (
-                  <li
-                    key={acc.id}
-                    className={`flex items-center justify-between py-1.5 ${
-                      showDivider ? 'border-t border-[#E5E8EB] pt-2.5' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 text-[12px] font-semibold ${meta.bg} ${meta.text}`}
-                      >
-                        {meta.badge}
-                      </span>
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-[14px] font-medium text-[#181C23] truncate">{acc.name}</span>
-                        <span className="text-[12px] text-[#4E5968] truncate">
-                          {acc.owner_name || '공동'} · {meta.label}
-                        </span>
-                      </div>
-                    </div>
-                    <span
-                      className={`text-[15px] font-bold tabular-nums shrink-0 ${
-                        acc.type === 'CARD'
-                          ? 'text-[#B45309]'
-                          : acc.isDebt
-                          ? 'text-[#C93945]'
-                          : 'text-[#181C23]'
-                      }`}
-                    >
-                      {mask(formatCompactKRW(acc.displayBalance))}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {portfolioSummary.rows.slice(0, 4).map((h) => (
-                <li key={h.id} className="flex items-center justify-between py-1.5">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className={`font-mono-num text-[12px] font-semibold w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                        h.market === 'US' ? 'bg-[#E8F3FF] text-[#0059B9]' : 'bg-[#F7F8FA] text-[#4E5968]'
-                      }`}
-                    >
-                      {h.market === 'US' ? 'US' : 'KR'}
-                    </span>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[14px] font-medium text-[#181C23] truncate">{h.name}</span>
-                      <span className="text-[12px] text-[#4E5968] tabular-nums">
-                        {h.quantity}주 · 비중 {h.weight.toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-[15px] font-bold text-[#181C23] tabular-nums">
-                      {mask(formatCompactKRW(h.evalKRW))}
-                    </p>
-                    <p
-                      className={`text-[12px] font-medium tabular-nums ${
-                        h.returnRate >= 0 ? 'text-[#C93945]' : 'text-[#3182F6]'
-                      }`}
-                    >
-                      {formatPercent(h.returnRate)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-      </section>
-
-      {/* =====================================================================
-          DESKTOP TIER 4: Core Holdings (Accounts & Debt | Stocks & ETFs)
-      ====================================================================== */}
-      <section aria-label="계좌 및 투자 보유 현황" className="hidden md:grid grid-cols-12 gap-5 items-stretch">
+      <section aria-label="계좌 및 투자 보유 현황" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
         {/* Accounts & Debt */}
-        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-6 flex flex-col gap-4">
-          <header className="flex items-start justify-between gap-3">
+        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold text-[#181C23]">내 계좌 · 부채</h2>
               <p className="text-[13px] text-[#4E5968]">현금, 증권, 절세통장, 카드 · 대출</p>
@@ -1372,8 +1113,8 @@ export default function DashboardView({
         </article>
 
         {/* Stocks & ETFs */}
-        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-6 flex flex-col gap-4">
-          <header className="flex items-start justify-between gap-3">
+        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
+          <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2 className="text-[17px] font-bold text-[#181C23]">내 주식 · ETF</h2>
               <p className="text-[13px] text-[#4E5968]">원화 환산 기준 · 상승 빨강</p>
