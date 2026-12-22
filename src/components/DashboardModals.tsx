@@ -31,7 +31,6 @@ interface ModalsProps {
 }
 
 export function useDashboardAlerts({
-  monthKey,
   transactions,
   categories,
   accounts,
@@ -42,24 +41,6 @@ export function useDashboardAlerts({
   accounts: Account[];
 }) {
   return useMemo(() => {
-    const monthTxs = transactions.filter((t) => t.trans_date.startsWith(monthKey));
-    const catSpent = new Map<string, number>();
-    monthTxs.forEach((t) => {
-      if (t.flow_type === 'EXPENSE' && t.category_id) {
-        catSpent.set(t.category_id, (catSpent.get(t.category_id) ?? 0) + t.amount);
-      }
-    });
-
-    const budgetAlerts = categories
-      .filter((c) => c.flow_type === 'EXPENSE' && c.monthly_budget > 0)
-      .map((c) => {
-        const spent = catSpent.get(c.id) ?? 0;
-        const pct = Math.round((spent / c.monthly_budget) * 100);
-        return { id: c.id, name: c.name, spent, budget: c.monthly_budget, pct };
-      })
-      .filter((item) => item.pct >= 80)
-      .sort((a, b) => b.pct - a.pct);
-
     // Upcoming schedule items built from recurring/fixed txs + card debts
     const todayDay = new Date().getDate();
     const recurringMap = new Map<string, { title: string; day: number; amount: number; kind: string; tone: 'blue' | 'green' | 'amber' | 'neutral' }>();
@@ -101,10 +82,10 @@ export function useDashboardAlerts({
       .slice(0, 5);
 
     const hasScheduleDot = scheduleItems.some((s) => s.dDay <= 7);
-    const hasNotificationDot = budgetAlerts.length > 0 || hasScheduleDot;
+    const hasNotificationDot = hasScheduleDot;
 
-    return { budgetAlerts, scheduleItems, hasScheduleDot, hasNotificationDot };
-  }, [monthKey, transactions, categories, accounts]);
+    return { scheduleItems, hasScheduleDot, hasNotificationDot };
+  }, [transactions, categories, accounts]);
 }
 
 export default function DashboardModals({
@@ -135,7 +116,7 @@ export default function DashboardModals({
     return () => window.removeEventListener('keydown', onKey);
   }, [activeModal, onClose]);
 
-  const { budgetAlerts, scheduleItems } = useDashboardAlerts({
+  const { scheduleItems } = useDashboardAlerts({
     monthKey,
     transactions,
     categories,
@@ -423,7 +404,7 @@ export default function DashboardModals({
             <header className="flex items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
                 <h2 className="text-[17px] font-bold text-[#181C23]">알림 센터</h2>
-                <p className="text-[13px] text-[#4E5968]">예산 한도 임박 및 주요 자산 알림</p>
+                <p className="text-[13px] text-[#4E5968]">다가오는 일정 및 주요 자산 알림</p>
               </div>
               <button
                 type="button"
@@ -436,25 +417,6 @@ export default function DashboardModals({
             </header>
 
             <ul className="flex flex-col gap-2.5">
-              {budgetAlerts.map((alert) => (
-                <li
-                  key={alert.id}
-                  className="p-3.5 rounded-[16px] bg-[#FFF0F1] flex items-center justify-between gap-3"
-                >
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-[14px] font-semibold text-[#C93945]">
-                      {alert.name} 예산 {alert.pct}% 도달
-                    </span>
-                    <span className="text-[12px] text-[#4E5968] tabular-nums">
-                      {mask(formatKRW(alert.spent))} / {mask(formatKRW(alert.budget))}
-                    </span>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-full bg-white text-[#C93945] text-[12px] font-semibold">
-                    {alert.pct >= 100 ? '초과' : '임박'}
-                  </span>
-                </li>
-              ))}
-
               {scheduleItems
                 .filter((s) => s.dDay <= 7)
                 .map((s, idx) => (

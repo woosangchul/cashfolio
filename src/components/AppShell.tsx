@@ -96,18 +96,6 @@ export default function AppShell({
   const brandName = activeHousehold?.name?.replace(' (체험)', '') ?? '우리집 자산';
   const monthNum = Number(monthKey.split('-')[1]);
 
-  // QuickAddModal에 전달할 이번 달 남은 예산 계산
-  const remainingMonthBudget = (() => {
-    const totalBudget = ledger.categories
-      .filter((c) => c.flow_type === 'EXPENSE' && c.monthly_budget > 0)
-      .reduce((s, c) => s + c.monthly_budget, 0);
-    if (totalBudget <= 0) return undefined;
-    const spent = ledger.transactions
-      .filter((t) => t.trans_date.startsWith(monthKey) && t.flow_type === 'EXPENSE')
-      .reduce((s, t) => s + t.amount, 0);
-    return totalBudget - spent;
-  })();
-
   return (
     <div className="min-h-screen flex bg-[#F2F4F6] text-[#181C23]">
       {/* Persistent Left Navigation Rail (Desktop / Tablet) */}
@@ -496,7 +484,6 @@ export default function AppShell({
         <QuickAddModal
           accounts={ledger.accounts}
           categories={ledger.categories}
-          remainingBudget={remainingMonthBudget}
           onClose={() => setQuickAddOpen(false)}
           onSubmit={ledger.addTransaction}
           onBatchSubmit={ledger.addTransactionsBatch}

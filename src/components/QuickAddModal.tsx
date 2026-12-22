@@ -15,7 +15,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatCompactKRW, formatKRW } from '@/lib/format';
+import { formatKRW } from '@/lib/format';
 import type { Account, Category, ExpenseType, FlowType, Transaction } from '@/types/database';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
@@ -24,7 +24,6 @@ interface Props {
   accounts: Account[];
   categories: Category[];
   editingTransaction?: Transaction | null;
-  remainingBudget?: number;
   onClose: () => void;
   onSubmit: (payload: TransactionInput) => Promise<void>;
   onBatchSubmit?: (items: TransactionInput[]) => Promise<void>;
@@ -51,7 +50,6 @@ export default function QuickAddModal({
   accounts,
   categories,
   editingTransaction = null,
-  remainingBudget,
   onClose,
   onSubmit,
   onBatchSubmit,
@@ -575,12 +573,6 @@ export default function QuickAddModal({
             <label htmlFor="quick-amount-input" className="text-[12px] font-medium text-[#4E5968]">
               금액
             </label>
-            {flowType === 'EXPENSE' && typeof remainingBudget === 'number' && (
-              <span className="text-[12px] font-medium text-[#0059B9] tabular-nums">
-                <span className="md:hidden">예산 {formatCompactKRW(remainingBudget, { omitWon: true })} 남음</span>
-                <span className="hidden md:inline">이번 달 남은 예산 {formatKRW(remainingBudget)}</span>
-              </span>
-            )}
           </div>
 
           <div className="flex items-baseline gap-1">

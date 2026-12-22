@@ -376,40 +376,38 @@ export default function DashboardView({
     }));
   }, [historySeries]);
 
-  // 9. 카테고리 예산 현황
-  const budgetSummary = useMemo(() => {
+  // 9. 카테고리별 지출 (소비 내역과 동일 기준: 예산 없이 사용 금액만)
+  const categorySpending = useMemo(() => {
     const spentMap = new Map<string, number>();
+    let uncategorized = 0;
     monthSummary.monthTxs.forEach((t) => {
-      if (t.flow_type === 'EXPENSE' && t.category_id) {
+      if (t.flow_type !== 'EXPENSE') return;
+      if (t.category_id) {
         spentMap.set(t.category_id, (spentMap.get(t.category_id) ?? 0) + t.amount);
+      } else {
+        uncategorized += t.amount;
       }
     });
 
-    const expenseCats = categories
+    const rows = categories
       .filter((c) => c.flow_type === 'EXPENSE')
-      .map((c) => {
-        const spent = spentMap.get(c.id) ?? 0;
-        const budget = c.monthly_budget;
-        const pct = budget > 0 ? Math.round((spent / budget) * 100) : 0;
-        return { ...c, spent, budget, pct };
-      })
-      .filter((c) => c.budget > 0 || c.spent > 0)
-      .sort((a, b) => b.pct - a.pct || b.spent - a.spent)
-      .slice(0, 5);
+      .map((c) => ({ id: c.id, name: c.name, spent: spentMap.get(c.id) ?? 0 }))
+      .filter((c) => c.spent > 0);
+    if (uncategorized > 0) {
+      rows.push({ id: '__uncategorized', name: '미분류', spent: uncategorized });
+    }
+    rows.sort((a, b) => b.spent - a.spent);
 
-    const totalBudget = expenseCats.reduce((s, c) => s + c.budget, 0);
-    const totalSpent = expenseCats.reduce((s, c) => s + (c.budget > 0 ? c.spent : 0), 0);
-    const remaining = totalBudget - totalSpent;
+    const totalExpense = rows.reduce((s, r) => s + r.spent, 0);
+    const maxSpent = rows[0]?.spent || 1;
+    const items = rows.slice(0, 5).map((r) => ({
+      ...r,
+      sharePct: totalExpense > 0 ? Math.round((r.spent / totalExpense) * 100) : 0,
+      barPct: Math.max(6, Math.round((r.spent / maxSpent) * 100)),
+    }));
 
-    const [y, m] = monthKey.split('-').map(Number);
-    const daysInMonth = new Date(y, m, 0).getDate();
-    const now = new Date();
-    const isCurrentMonth = now.getFullYear() === y && now.getMonth() + 1 === m;
-    const daysLeft = isCurrentMonth ? Math.max(1, daysInMonth - now.getDate() + 1) : daysInMonth;
-    const dailyAllowance = remaining > 0 ? Math.round(remaining / daysLeft) : 0;
-
-    return { items: expenseCats, totalBudget, remaining, dailyAllowance };
-  }, [categories, monthSummary.monthTxs, monthKey]);
+    return { items, totalExpense, hiddenCount: Math.max(0, rows.length - items.length) };
+  }, [categories, monthSummary.monthTxs]);
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -489,16 +487,12 @@ export default function DashboardView({
             </button>
             <button
               type="button"
-              onClick={() => onNavigateTab('transactions')}
+              onClick={() => onNavigateTab('accounts')}
               className="flex flex-col gap-0.5 text-right cursor-pointer"
             >
               <span className="text-[12px] font-medium text-[#4E5968]">남은 돈</span>
-              <span
-                className={`text-[13px] font-semibold tabular-nums ${
-                  monthSummary.cashflow >= 0 ? 'text-[#0059B9]' : 'text-[#C93945]'
-                }`}
-              >
-                {mask(formatCompactKRW(monthSummary.cashflow, { showSign: true, omitWon: true }))}
+              <span className="text-[13px] font-semibold text-[#181C23] tabular-nums">
+                {mask(formatCompactKRW(balanceSummary.cashBank, { omitWon: true }))}
               </span>
             </button>
           </div>
@@ -554,30 +548,26 @@ export default function DashboardView({
             </div>
           </button>
 
-          {/* KPI 3: 이번 달 남은 돈 */}
+          {/* KPI 3: 남은 돈 (보정 반영된 입출금 · 현금 통장 잔액 합계) */}
           <button
             type="button"
-            onClick={() => onNavigateTab('transactions')}
+            onClick={() => onNavigateTab('accounts')}
             className="h-full text-left bg-white hover:bg-[#F7F8FA] rounded-[24px] p-5 flex flex-col justify-between gap-3 transition-colors cursor-pointer"
           >
             <header className="flex items-center justify-between gap-2 w-full">
               <span className="text-[13px] font-semibold text-[#4E5968] whitespace-nowrap">
-                {monthNum}월 남은 돈
+                남은 돈
               </span>
-              <span className="text-[12px] font-medium text-[#0059B9] bg-[#E8F3FF] px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap">
-                저축률 {monthSummary.savingsRate}%
+              <span className="text-[12px] font-medium text-[#0059B9] bg-[#E8F3FF] px-2 py-0.5 rounded-full whitespace-nowrap">
+                통장 잔액
               </span>
             </header>
             <div className="flex flex-col gap-1">
-              <p
-                className={`font-display text-[24px] leading-[32px] tracking-[-0.4px] font-bold tabular-nums ${
-                  monthSummary.cashflow >= 0 ? 'text-[#0059B9]' : 'text-[#C93945]'
-                }`}
-              >
-                {mask(formatCompactKRW(monthSummary.cashflow, { showSign: true }))}
+              <p className="font-display text-[24px] leading-[32px] tracking-[-0.4px] font-bold text-[#181C23] tabular-nums">
+                {mask(formatCompactKRW(balanceSummary.cashBank))}
               </p>
               <p className="text-[13px] text-[#4E5968]">
-                수입 <span className="tabular-nums">{mask(formatCompactKRW(monthSummary.income, { omitWon: true }))}</span> · 지출{' '}
+                {monthNum}월 수입 <span className="tabular-nums">{mask(formatCompactKRW(monthSummary.income, { omitWon: true }))}</span> · 지출{' '}
                 <span className="tabular-nums">{mask(formatCompactKRW(monthSummary.expense, { omitWon: true }))}</span>
               </p>
             </div>
@@ -586,7 +576,7 @@ export default function DashboardView({
       </section>
 
       {/* =====================================================================
-          TIER 2: Cashflow & Budgets (Desktop 2-col | Mobile Budget Card)
+          TIER 2: Cashflow & Category Spending
       ====================================================================== */}
       <section aria-label="소비, 예산 및 목표 관리" className="grid grid-cols-12 gap-4 md:gap-5 items-stretch">
         {/* Monthly Spending & Cashflow (Unified PC & Mobile) */}
@@ -665,86 +655,76 @@ export default function DashboardView({
           </div>
         </article>
 
-        {/* Category Budget (Unified PC & Mobile) */}
-        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col justify-between gap-4">
-          <header className="flex flex-col gap-1">
-            <h2 className="text-[16px] md:text-[17px] font-bold text-[#181C23]">
-              카테고리 예산
-            </h2>
-            <p className="text-[12px] md:text-[13px] text-[#4E5968]">
-              {budgetSummary.totalBudget === 0 ? (
-                '설정에서 카테고리별 월 예산을 지정할 수 있어요'
-              ) : budgetSummary.remaining >= 0 ? (
-                <>
-                  이번 달{' '}
-                  <span className="text-[#0059B9] font-semibold tabular-nums">
-                    {mask(formatKRW(budgetSummary.remaining))}
-                  </span>{' '}
-                  더 쓸 수 있어요 (하루 약{' '}
-                  <span className="tabular-nums">{mask(formatKRW(budgetSummary.dailyAllowance))}</span>)
-                </>
-              ) : (
-                <span className="text-[#C93945] font-semibold tabular-nums">
-                  예산보다 {mask(formatKRW(Math.abs(budgetSummary.remaining)))} 초과했어요
-                </span>
-              )}
-            </p>
+        {/* Category Spending (소비 내역의 카테고리별 지출과 동일 기준) */}
+        <article className="col-span-12 lg:col-span-6 bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
+          <header className="flex items-start justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-[16px] md:text-[17px] font-bold text-[#181C23]">
+                카테고리별 지출
+              </h2>
+              <p className="text-[12px] md:text-[13px] text-[#4E5968]">
+                {monthNum}월 지출이 많은 순 상위 5개
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('transactions')}
+              className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F7F8FA] hover:bg-[#ECEEF2] text-[#4E5968] text-[12px] font-medium tabular-nums whitespace-nowrap cursor-pointer transition-colors"
+            >
+              총 {mask(formatCompactKRW(categorySpending.totalExpense))}
+            </button>
           </header>
 
           <ul className="flex flex-col gap-3">
-            {budgetSummary.items.length === 0 ? (
+            {categorySpending.items.length === 0 ? (
               <li className="py-8 text-center text-sm text-[#858E9A]">
-                이번 달 지출 및 예산 내역이 없습니다.
+                이번 달 지출 내역이 없습니다.
               </li>
             ) : (
-              budgetSummary.items.map((cat) => {
-                const isNearLimit = cat.budget > 0 && cat.pct >= 85;
-                const barWidth = cat.budget > 0 ? Math.min(100, cat.pct) : 100;
+              categorySpending.items.map((cat, idx) => {
+                const isTop = idx === 0;
                 return (
                   <li key={cat.id} className="flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-[14px] font-medium text-[#181C23] truncate">
-                          {cat.name}{' '}
-                          <span className="text-[#4E5968]">
-                            · {cat.default_expense_type === 'FIXED' ? '고정' : '변동'}
-                          </span>
+                          {cat.name}
                         </span>
-                        {isNearLimit && (
-                          <span className="text-[11px] font-medium text-[#C93945] bg-[#FFF0F1] px-2 py-0.5 rounded-full shrink-0">
-                            {cat.pct >= 100 ? '예산 초과' : '한도 임박'}
-                          </span>
-                        )}
+                        <span
+                          className={`text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 tabular-nums ${
+                            isTop ? 'bg-[#E8F3FF] text-[#0059B9]' : 'bg-[#F7F8FA] text-[#4E5968]'
+                          }`}
+                        >
+                          {cat.sharePct}%
+                        </span>
                       </div>
-                      <span
-                        className={`text-[13px] font-semibold tabular-nums shrink-0 ${
-                          isNearLimit ? 'text-[#C93945]' : 'text-[#181C23]'
-                        }`}
-                      >
+                      <span className="text-[13px] font-semibold text-[#181C23] tabular-nums shrink-0">
                         {mask(formatKRW(cat.spent))}
-                        {cat.budget > 0 && (
-                          <span className="text-[#4E5968] font-normal">
-                            {' '}
-                            / {mask(formatKRW(cat.budget))}
-                          </span>
-                        )}
                       </span>
                     </div>
-                    {cat.budget > 0 && (
-                      <div className="w-full h-2 rounded-full bg-[#F7F8FA] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            isNearLimit ? 'bg-[#C93945]' : 'bg-[#3182F6]'
-                          }`}
-                          style={{ width: `${barWidth}%` }}
-                        />
-                      </div>
-                    )}
+                    <div className="w-full h-2 rounded-full bg-[#F2F4F6] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          isTop ? 'bg-[#0059B9]' : 'bg-[#3182F6]'
+                        }`}
+                        style={{ width: `${cat.barPct}%` }}
+                      />
+                    </div>
                   </li>
                 );
               })
             )}
           </ul>
+
+          {categorySpending.hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onNavigateTab('transactions')}
+              className="mt-auto text-[12px] font-medium text-[#4E5968] hover:text-[#181C23] cursor-pointer text-left"
+            >
+              외 {categorySpending.hiddenCount}개 카테고리 · 소비 내역에서 전체 보기 ›
+            </button>
+          )}
         </article>
       </section>
 

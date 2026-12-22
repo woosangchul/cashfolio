@@ -42,7 +42,6 @@ export default function SettingsView({
 
   const [catName, setCatName] = useState('');
   const [catExpenseType, setCatExpenseType] = useState<'FIXED' | 'VARIABLE'>('VARIABLE');
-  const [catBudget, setCatBudget] = useState('0');
 
   const handleGenerateInvite = async () => {
     const code = await onCreateInvite();
@@ -195,7 +194,7 @@ export default function SettingsView({
 
       {/* 지출 카테고리 추가 */}
       <section className="bg-white border border-[#ECEEF2] rounded-2xl p-6 space-y-4">
-        <h2 className="text-sm font-bold text-[#191F28]">지출 카테고리 및 월 예산</h2>
+        <h2 className="text-sm font-bold text-[#191F28]">지출 카테고리</h2>
         <div className="flex flex-wrap gap-2">
           {categories
             .filter((c) => c.flow_type === 'EXPENSE')
@@ -216,12 +215,11 @@ export default function SettingsView({
               name: catName.trim(),
               flow_type: 'EXPENSE',
               default_expense_type: catExpenseType,
-              monthly_budget: Number(catBudget) || 0,
+              monthly_budget: 0,
             });
             setCatName('');
-            setCatBudget('0');
           }}
-          className="grid grid-cols-1 sm:grid-cols-4 gap-2"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
         >
           <input
             placeholder="카테고리명"
@@ -237,13 +235,6 @@ export default function SettingsView({
             <option value="FIXED">기본 고정비</option>
             <option value="VARIABLE">기본 변동비</option>
           </select>
-          <input
-            type="number"
-            placeholder="월 예산 (원)"
-            value={catBudget}
-            onChange={(e) => setCatBudget(e.target.value)}
-            className="h-10 px-3 rounded-xl border border-[#E5E8EB] text-xs"
-          />
           <button
             type="submit"
             className="h-10 rounded-xl bg-[#191F28] text-white text-xs font-semibold cursor-pointer"
