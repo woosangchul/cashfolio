@@ -7,6 +7,7 @@ import {
   Car,
   Pencil,
   RefreshCw,
+  Search,
   ShieldCheck,
   ShoppingBag,
   ShoppingBasket,
@@ -16,6 +17,7 @@ import {
 import type { Account, Category, Transaction } from '@/types/database';
 import { formatCompactKRW, formatKRW, shiftMonth } from '@/lib/format';
 import QuickAddModal from './QuickAddModal';
+import TransactionSearchModal from './TransactionSearchModal';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 
@@ -115,6 +117,7 @@ export default function TransactionsView({
   const [filter, setFilter] = useState<Filter>('ALL');
   const [importing, setImporting] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [selectedTrend, setSelectedTrend] = useState<{ baseMonth: string; key: string } | null>(null);
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
@@ -972,7 +975,17 @@ export default function TransactionsView({
         <article className="bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
           {/* Mobile Header */}
           <header className="md:hidden flex items-center justify-between gap-2">
-            <h2 className="text-[15px] font-bold text-[#181C23]">최근 지출 내역</h2>
+            <div className="flex items-center gap-1">
+              <h2 className="text-[15px] font-bold text-[#181C23]">최근 지출 내역</h2>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="내역 검색"
+                className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#4E5968] hover:bg-[#F2F4F6] hover:text-[#181C23] transition-colors cursor-pointer"
+              >
+                <Search className="w-[18px] h-[18px]" />
+              </button>
+            </div>
             <div role="tablist" aria-label="지출 유형 필터" className="inline-flex items-center p-1 rounded-full bg-[#F7F8FA] gap-0.5">
               {([
                 ['ALL', '전체'],
@@ -1001,7 +1014,18 @@ export default function TransactionsView({
           <header className="hidden md:flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-[17px] font-bold text-[#181C23]">최근 지출 내역</h2>
+                <div className="flex items-center gap-1">
+                  <h2 className="text-[17px] font-bold text-[#181C23]">최근 지출 내역</h2>
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="내역 검색"
+                    title="내역 검색"
+                    className="inline-flex items-center justify-center w-8 h-8 rounded-full text-[#4E5968] hover:bg-[#F2F4F6] hover:text-[#181C23] transition-colors cursor-pointer"
+                  >
+                    <Search className="w-[18px] h-[18px]" />
+                  </button>
+                </div>
                 <p className="text-[13px] text-[#4E5968]">{dateRangeText}</p>
               </div>
               <button
@@ -1146,6 +1170,19 @@ export default function TransactionsView({
           </div>
         </article>
       </section>
+
+      {searchOpen && (
+        <TransactionSearchModal
+          monthKey={monthKey}
+          transactions={transactions}
+          accounts={accounts}
+          categories={categories}
+          hideAmounts={hideAmounts}
+          suspended={Boolean(editingTx)}
+          onClose={() => setSearchOpen(false)}
+          onSelect={(tx) => setEditingTx(tx)}
+        />
+      )}
 
       {editingTx && (
         <QuickAddModal
