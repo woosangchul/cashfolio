@@ -17,6 +17,7 @@ import type {
   MarketPrice,
   MonthlySnapshot,
   PortfolioHolding,
+  SavingsGoal,
   Transaction,
 } from '@/types/database';
 
@@ -69,6 +70,7 @@ export function useLedgerData(userId: string, isDemo = false) {
     ...DEFAULT_HOUSEHOLD_SETTINGS,
   }));
   const [snapshots, setSnapshots] = useState<MonthlySnapshot[]>([]);
+  const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
 
   const applyDemoState = useCallback((state: DemoLedgerState) => {
     setHouseholds(state.households);
@@ -86,6 +88,7 @@ export function useLedgerData(userId: string, isDemo = false) {
       }
     );
     setSnapshots(state.snapshots ?? []);
+    setSavingsGoals(state.savingsGoals ?? []);
     setLoading(false);
   }, []);
 
@@ -138,7 +141,7 @@ export function useLedgerData(userId: string, isDemo = false) {
       if (!hId) return;
 
       setLoading(true);
-      const [memRes, accRes, catRes, txRes, holdRes, priceRes, settingsRes, snapRes] =
+      const [memRes, accRes, catRes, txRes, holdRes, priceRes, settingsRes, snapRes, goalsRes] =
         await Promise.all([
           supabase
             .from('household_members')
@@ -180,6 +183,12 @@ export function useLedgerData(userId: string, isDemo = false) {
             .select('*')
             .eq('household_id', hId)
             .order('snapshot_month', { ascending: true }),
+          supabase
+            .from('savings_goals')
+            .select('*')
+            .eq('household_id', hId)
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: false }),
         ]);
 
       setMembers((memRes.data ?? []) as unknown as HouseholdMember[]);
@@ -250,6 +259,19 @@ export function useLedgerData(userId: string, isDemo = false) {
         setSnapshots([]);
       }
 
+      if (goalsRes.data && !goalsRes.error) {
+        setSavingsGoals(
+          goalsRes.data.map((g) => ({
+            ...g,
+            target_amount: Number(g.target_amount),
+            monthly_plan: g.monthly_plan != null ? Number(g.monthly_plan) : null,
+            sort_order: Number(g.sort_order ?? 0),
+          })) as SavingsGoal[]
+        );
+      } else {
+        setSavingsGoals([]);
+      }
+
       setLoading(false);
     },
     [activeHouseholdId, applyDemoState, isDemo, supabase]
@@ -278,6 +300,7 @@ export function useLedgerData(userId: string, isDemo = false) {
       prices,
       settings,
       snapshots,
+      savingsGoals,
     };
     const next = updater(prev);
     applyDemoState(next);
@@ -472,7 +495,7 @@ export function useLedgerData(userId: string, isDemo = false) {
         ...prev,
         accounts: [...prev.accounts, nextAccount],
       }));
-      return;
+      return nextAccount;
     }
 
     const baseRow = {
@@ -494,7 +517,75 @@ export function useLedgerData(userId: string, isDemo = false) {
       ...(payload.billing_day !== undefined && { billing_day: payload.billing_day }),
     };
 
-    const { error } = await supabase.from('accounts').insert(extendedRow);
+    const { data, error } = await supabase
+      .from('accounts')
+      .insert(extendedRow)
+      .select('*')
+      .single();
+    if (error) throw error;
+    await refresh();
+    return data
+      ? ({
+          ...data,
+          balance: Number(data.balance),
+        } as Account)
+      : undefined;
+  };
+
+  const addSavingsGoal = async (
+    payload: Omit<SavingsGoal, 'id' | 'household_id' | 'sort_order' | 'created_at'>
+  ) => {
+    if (isDemo) {
+      const nextGoal: SavingsGoal = {
+        ...payload,
+        id: `demo-goal-${crypto.randomUUID()}`,
+        household_id: activeHouseholdId,
+        sort_order: savingsGoals.length + 1,
+        created_at: new Date().toISOString(),
+      };
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        savingsGoals: [...(prev.savingsGoals ?? []), nextGoal],
+      }));
+      return;
+    }
+
+    const { error } = await supabase.from('savings_goals').insert({
+      ...payload,
+      household_id: activeHouseholdId,
+      sort_order: savingsGoals.length + 1,
+    });
+    if (error) throw error;
+    await refresh();
+  };
+
+  const updateSavingsGoal = async (
+    id: string,
+    patch: Partial<Omit<SavingsGoal, 'id' | 'household_id' | 'created_at'>>
+  ) => {
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        savingsGoals: (prev.savingsGoals ?? []).map((g) => (g.id === id ? { ...g, ...patch } : g)),
+      }));
+      return;
+    }
+
+    const { error } = await supabase.from('savings_goals').update(patch).eq('id', id);
+    if (error) throw error;
+    await refresh();
+  };
+
+  const deleteSavingsGoal = async (id: string) => {
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        savingsGoals: (prev.savingsGoals ?? []).filter((g) => g.id !== id),
+      }));
+      return;
+    }
+
+    const { error } = await supabase.from('savings_goals').delete().eq('id', id);
     if (error) throw error;
     await refresh();
   };
@@ -632,6 +723,7 @@ export function useLedgerData(userId: string, isDemo = false) {
     prices,
     settings,
     snapshots,
+    savingsGoals,
     usdKrw,
     refresh,
     addTransaction,
@@ -642,6 +734,9 @@ export function useLedgerData(userId: string, isDemo = false) {
     deleteHolding,
     addAccount,
     updateAccountBalance,
+    addSavingsGoal,
+    updateSavingsGoal,
+    deleteSavingsGoal,
     addCategory,
     updateCategoryBudgets,
     updateHouseholdSettings,

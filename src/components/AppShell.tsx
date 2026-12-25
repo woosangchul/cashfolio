@@ -26,7 +26,7 @@ import { formatMonthLabel, getMonthKey, shiftMonth } from '@/lib/format';
 import DashboardView, { type AppTab } from './DashboardView';
 import TransactionsView from './TransactionsView';
 import PortfolioLabView from './PortfolioLabView';
-import AccountsView from './AccountsView';
+import AccountsView, { type AccountsSubTab } from './AccountsView';
 import SettingsView from './SettingsView';
 import QuickAddModal from './QuickAddModal';
 import DashboardModals, { useDashboardAlerts, type ActiveHeaderModal } from './DashboardModals';
@@ -43,10 +43,18 @@ export default function AppShell({
   const supabase = createClient();
   const ledger = useLedgerData(userId, isDemo);
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [accountsSubTab, setAccountsSubTab] = useState<AccountsSubTab>('accounts');
+  const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
   const [monthKey, setMonthKey] = useState<string>(() => getMonthKey(new Date()));
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [hideAmounts, setHideAmounts] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveHeaderModal>(null);
+
+  const openSavingsGoals = (goalId?: string) => {
+    setFocusedGoalId(goalId ?? null);
+    setAccountsSubTab('goals');
+    setActiveTab('accounts');
+  };
 
   // 순자산 실시간 산출 (입출금/현금/예수금 + 주식 평가액 + 카드/대출 음수 잔액)
   const stockEvalKRW = ledger.holdings.reduce((sum, h) => {
@@ -380,6 +388,7 @@ export default function AppShell({
                   holdings={ledger.holdings}
                   prices={ledger.prices}
                   snapshots={ledger.snapshots}
+                  savingsGoals={ledger.savingsGoals}
                   usdKrw={ledger.usdKrw}
                   netWorthKRW={netWorthKRW}
                   hideAmounts={hideAmounts}
@@ -388,6 +397,7 @@ export default function AppShell({
                     ledger.updateHouseholdSettings({ target_alloc })
                   }
                   onNavigateTab={setActiveTab}
+                  onOpenSavingsGoals={openSavingsGoals}
                 />
               )}
               {activeTab === 'transactions' && (
@@ -416,12 +426,20 @@ export default function AppShell({
                   holdings={ledger.holdings}
                   prices={ledger.prices}
                   transactions={ledger.transactions}
+                  savingsGoals={ledger.savingsGoals}
                   monthKey={monthKey}
                   usdKrw={ledger.usdKrw}
                   hideAmounts={hideAmounts}
+                  subTab={accountsSubTab}
+                  onSubTabChange={setAccountsSubTab}
+                  focusedGoalId={focusedGoalId}
+                  onClearFocusedGoal={() => setFocusedGoalId(null)}
                   onAddAccount={ledger.addAccount}
                   onUpdateBalance={ledger.updateAccountBalance}
                   onAddTransaction={ledger.addTransaction}
+                  onAddSavingsGoal={ledger.addSavingsGoal}
+                  onUpdateSavingsGoal={ledger.updateSavingsGoal}
+                  onDeleteSavingsGoal={ledger.deleteSavingsGoal}
                 />
               )}
               {activeTab === 'settings' && (
@@ -430,7 +448,9 @@ export default function AppShell({
                   members={ledger.members}
                   accounts={ledger.accounts}
                   categories={ledger.categories}
-                  onAddAccount={ledger.addAccount}
+                  onAddAccount={async (p) => {
+                    await ledger.addAccount(p);
+                  }}
                   onUpdateBalance={ledger.updateAccountBalance}
                   onAddCategory={ledger.addCategory}
                   onCreateInvite={ledger.createInviteCode}
@@ -484,6 +504,7 @@ export default function AppShell({
         <QuickAddModal
           accounts={ledger.accounts}
           categories={ledger.categories}
+          savingsGoals={ledger.savingsGoals}
           onClose={() => setQuickAddOpen(false)}
           onSubmit={ledger.addTransaction}
           onBatchSubmit={ledger.addTransactionsBatch}
@@ -500,10 +521,12 @@ export default function AppShell({
         transactions={ledger.transactions}
         holdings={ledger.holdings}
         prices={ledger.prices}
+        savingsGoals={ledger.savingsGoals}
         usdKrw={ledger.usdKrw}
         hideAmounts={hideAmounts}
         goalTargets={ledger.settings.goals}
         onSaveGoals={(goals) => ledger.updateHouseholdSettings({ goals })}
+        onManageSavingsGoals={openSavingsGoals}
       />
     </div>
   );

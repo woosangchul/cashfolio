@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CreditCard, Pencil, Plus, X } from 'lucide-react';
+import { Check, CreditCard, Landmark, Pencil, Plus, Target, X } from 'lucide-react';
 import type {
   Account,
   AccountType,
   MarketPrice,
   PortfolioHolding,
+  SavingsGoal,
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
+import SavingsGoalsPanel from './SavingsGoalsPanel';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 type AddAccountInput = Pick<Account, 'name' | 'type' | 'owner_name' | 'balance'> &
@@ -25,17 +27,32 @@ type AddAccountInput = Pick<Account, 'name' | 'type' | 'owner_name' | 'balance'>
     >
   >;
 
+export type AccountsSubTab = 'accounts' | 'goals';
+
 interface Props {
   accounts: Account[];
   holdings: PortfolioHolding[];
   prices: Record<string, MarketPrice>;
   transactions: Transaction[];
+  savingsGoals: SavingsGoal[];
   monthKey: string;
   usdKrw: number;
   hideAmounts?: boolean;
-  onAddAccount: (p: AddAccountInput) => Promise<void>;
+  subTab: AccountsSubTab;
+  onSubTabChange: (tab: AccountsSubTab) => void;
+  focusedGoalId?: string | null;
+  onClearFocusedGoal?: () => void;
+  onAddAccount: (p: AddAccountInput) => Promise<Account | undefined>;
   onUpdateBalance: (id: string, balance: number) => Promise<void>;
   onAddTransaction: (payload: TransactionInput) => Promise<void>;
+  onAddSavingsGoal: (
+    p: Omit<SavingsGoal, 'id' | 'household_id' | 'sort_order' | 'created_at'>
+  ) => Promise<void>;
+  onUpdateSavingsGoal: (
+    id: string,
+    patch: Partial<Omit<SavingsGoal, 'id' | 'household_id' | 'created_at'>>
+  ) => Promise<void>;
+  onDeleteSavingsGoal: (id: string) => Promise<void>;
 }
 
 const TYPE_META: Record<AccountType, { badge: string; label: string; bg: string; text: string }> = {
@@ -50,6 +67,9 @@ export function getAccountBadgeMeta(account: Account) {
   const lower = account.name.toLowerCase();
   if (account.type === 'LOAN' || (account.balance < 0 && account.type !== 'CARD')) {
     return TYPE_META.LOAN;
+  }
+  if (account.sub_type === 'SAVINGS') {
+    return { badge: '저축', label: '목적별 저축', bg: 'bg-[#E8F3FF]', text: 'text-[#0059B9]' };
   }
   if (account.sub_type === 'CMA' || lower.includes('cma')) {
     return { badge: 'CMA', label: 'CMA · 비상금', bg: 'bg-[#E8FAF2]', text: 'text-[#027E4D]' };
@@ -74,15 +94,24 @@ export default function AccountsView({
   holdings,
   prices,
   transactions,
+  savingsGoals,
   monthKey,
   usdKrw,
   hideAmounts = false,
+  subTab,
+  onSubTabChange,
+  focusedGoalId = null,
+  onClearFocusedGoal,
   onAddAccount,
   onUpdateBalance,
   onAddTransaction,
+  onAddSavingsGoal,
+  onUpdateSavingsGoal,
+  onDeleteSavingsGoal,
 }: Props) {
   const [desktopFilter, setDesktopFilter] = useState<'all' | 'cash' | 'invest' | 'debt'>('all');
   const [mobileFilter, setMobileFilter] = useState<'all' | 'asset' | 'debt'>('all');
+  const [localGoalFocus, setLocalGoalFocus] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
@@ -118,6 +147,21 @@ export default function AccountsView({
   }, [accounts, repayFromId]);
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
+
+  const goalByAccountId = useMemo(() => {
+    const map = new Map<string, SavingsGoal>();
+    savingsGoals.forEach((g) => {
+      if (g.status !== 'DONE' && !map.has(g.account_id)) {
+        map.set(g.account_id, g);
+      }
+    });
+    return map;
+  }, [savingsGoals]);
+
+  const activeGoalsCount = useMemo(
+    () => savingsGoals.filter((g) => g.status !== 'DONE').length,
+    [savingsGoals]
+  );
 
   const stockEvalByAccount = useMemo(() => {
     const map = new Map<string, number>();
@@ -349,6 +393,7 @@ export default function AccountsView({
   const renderAccountRow = (acc: (typeof summary.enriched)[number]) => {
     const meta = getAccountBadgeMeta(acc);
     const isEditing = editingId === acc.id;
+    const linkedGoal = goalByAccountId.get(acc.id);
 
     return (
       <li
@@ -362,11 +407,32 @@ export default function AccountsView({
             {meta.badge}
           </span>
           <div className="flex flex-col min-w-0">
-            <span className="text-[14px] font-medium text-[#181C23] truncate">{acc.name}</span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[14px] font-medium text-[#181C23] truncate">{acc.name}</span>
+              {linkedGoal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalGoalFocus(linkedGoal.id);
+                    onSubTabChange('goals');
+                  }}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer transition-colors ${
+                    linkedGoal.status === 'SPENDING'
+                      ? 'bg-[#FEF6E6] text-[#B45309] hover:bg-[#FDE6BD]'
+                      : 'bg-[#E8F3FF] text-[#0059B9] hover:bg-[#D5E8FF]'
+                  }`}
+                >
+                  <span>{linkedGoal.emoji}</span>
+                  <span className="truncate max-w-[140px]">{linkedGoal.name}</span>
+                </button>
+              )}
+            </div>
             <span className="text-[12px] text-[#4E5968] truncate">
               {acc.owner_name || '공동'} ·{' '}
               {acc.stockEval > 0
                 ? `예수금 ${mask(formatCompactKRW(acc.balance))} 포함`
+                : linkedGoal
+                ? `목표 ${mask(formatCompactKRW(linkedGoal.target_amount, { omitWon: true }))} 연결 계좌`
                 : meta.label}
             </span>
           </div>
@@ -432,6 +498,68 @@ export default function AccountsView({
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
+      {/* 2-A 안: 계좌 · 대출 | 목적별 저축 세그먼트 전환 */}
+      <div
+        role="tablist"
+        aria-label="계좌 및 목적별 저축 전환"
+        className="bg-white p-1.5 rounded-[18px] grid grid-cols-2 gap-1.5 border border-[#ECEEF2]"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'accounts'}
+          onClick={() => onSubTabChange('accounts')}
+          className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-[14px] text-[13px] font-bold transition-colors cursor-pointer ${
+            subTab === 'accounts'
+              ? 'bg-[#E8F3FF] text-[#0059B9]'
+              : 'text-[#4E5968] hover:bg-[#F7F8FA] hover:text-[#181C23]'
+          }`}
+        >
+          <Landmark className="w-4 h-4 shrink-0" />
+          <span>계좌 · 대출</span>
+          <span className="text-[11px] font-semibold opacity-80 tabular-nums">
+            ({accounts.length})
+          </span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={subTab === 'goals'}
+          onClick={() => onSubTabChange('goals')}
+          className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 rounded-[14px] text-[13px] font-bold transition-colors cursor-pointer ${
+            subTab === 'goals'
+              ? 'bg-[#E8F3FF] text-[#0059B9]'
+              : 'text-[#4E5968] hover:bg-[#F7F8FA] hover:text-[#181C23]'
+          }`}
+        >
+          <Target className="w-4 h-4 shrink-0" />
+          <span>목적별 저축</span>
+          <span className="text-[11px] font-semibold opacity-80 tabular-nums">
+            ({activeGoalsCount})
+          </span>
+        </button>
+      </div>
+
+      {subTab === 'goals' ? (
+        <SavingsGoalsPanel
+          accounts={accounts}
+          savingsGoals={savingsGoals}
+          transactions={transactions}
+          hideAmounts={hideAmounts}
+          initialGoalId={localGoalFocus ?? focusedGoalId}
+          onClearInitialGoal={() => {
+            setLocalGoalFocus(null);
+            onClearFocusedGoal?.();
+          }}
+          onAddAccount={onAddAccount}
+          onAddSavingsGoal={onAddSavingsGoal}
+          onUpdateSavingsGoal={onUpdateSavingsGoal}
+          onDeleteSavingsGoal={onDeleteSavingsGoal}
+          onAddTransaction={onAddTransaction}
+          onSwitchToAccountsTab={() => onSubTabChange('accounts')}
+        />
+      ) : (
+        <>
       {/* =====================================================================
           TIER 1: Hero Total Assets & Liabilities Summary + 3 KPIs
       ====================================================================== */}
@@ -1125,6 +1253,8 @@ export default function AccountsView({
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </div>
   );

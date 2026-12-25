@@ -2,6 +2,21 @@ export type AccountType = 'BANK' | 'CARD' | 'BROKERAGE' | 'CASH' | 'LOAN';
 export type FlowType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
 export type ExpenseType = 'FIXED' | 'VARIABLE' | null;
 export type MarketType = 'KRX' | 'US';
+export type SavingsGoalStatus = 'SAVING' | 'SPENDING' | 'DONE';
+
+export interface SavingsGoal {
+  id: string;
+  household_id: string;
+  account_id: string;
+  name: string;
+  emoji: string;
+  target_amount: number;
+  target_date: string | null; // YYYY-MM-DD
+  monthly_plan: number | null;
+  status: SavingsGoalStatus;
+  sort_order: number;
+  created_at?: string;
+}
 
 export interface Profile {
   id: string;

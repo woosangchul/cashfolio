@@ -7,6 +7,7 @@ import type {
   MarketPrice,
   MonthlySnapshot,
   PortfolioHolding,
+  SavingsGoal,
   Transaction,
 } from '@/types/database';
 import { getMonthKey, shiftMonth } from './format';
@@ -47,6 +48,7 @@ export interface DemoLedgerState {
   prices: Record<string, MarketPrice>;
   settings?: HouseholdSettings;
   snapshots?: MonthlySnapshot[];
+  savingsGoals?: SavingsGoal[];
 }
 
 const DEMO_HOUSEHOLD_ID = 'demo-household-1';
@@ -113,6 +115,17 @@ export function createInitialDemoState(): DemoLedgerState {
       type: 'BANK',
       currency: 'KRW',
       balance: 12500000,
+      is_active: true,
+    },
+    {
+      id: 'demo-acc-savings-1',
+      household_id: DEMO_HOUSEHOLD_ID,
+      owner_name: '공동',
+      name: '토스 여행적금',
+      type: 'BANK',
+      sub_type: 'SAVINGS',
+      currency: 'KRW',
+      balance: 2400000,
       is_active: true,
     },
     {
@@ -484,6 +497,21 @@ export function createInitialDemoState(): DemoLedgerState {
     NVDA: { ticker: 'NVDA', close_price: 138.2, currency: 'USD', updated_at: nowIso },
   };
 
+  const savingsGoals: SavingsGoal[] = [
+    {
+      id: 'demo-goal-1',
+      household_id: DEMO_HOUSEHOLD_ID,
+      account_id: 'demo-acc-savings-1',
+      name: '2027 도쿄 가족여행',
+      emoji: '✈️',
+      target_amount: 3000000,
+      target_date: '2027-05-02',
+      monthly_plan: 300000,
+      status: 'SAVING',
+      sort_order: 1,
+    },
+  ];
+
   return {
     households,
     activeHouseholdId: DEMO_HOUSEHOLD_ID,
@@ -498,5 +526,6 @@ export function createInitialDemoState(): DemoLedgerState {
       ...DEFAULT_HOUSEHOLD_SETTINGS,
     },
     snapshots: [],
+    savingsGoals,
   };
 }

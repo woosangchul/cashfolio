@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatKRW } from '@/lib/format';
-import type { Account, Category, ExpenseType, FlowType, Transaction } from '@/types/database';
+import type { Account, Category, ExpenseType, FlowType, SavingsGoal, Transaction } from '@/types/database';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 
@@ -37,6 +37,7 @@ type PendingItem = TransactionInput & {
 interface Props {
   accounts: Account[];
   categories: Category[];
+  savingsGoals?: SavingsGoal[];
   editingTransaction?: Transaction | null;
   onClose: () => void;
   onSubmit: (payload: TransactionInput) => Promise<void>;
@@ -141,6 +142,7 @@ function RoundCheck({
 export default function QuickAddModal({
   accounts,
   categories,
+  savingsGoals = [],
   editingTransaction = null,
   onClose,
   onSubmit,
@@ -206,6 +208,14 @@ export default function QuickAddModal({
   }, [onClose]);
 
   const filteredCategories = categories.filter((c) => c.flow_type === flowType);
+  const activeSavingsGoals = useMemo(
+    () => savingsGoals.filter((g) => g.status !== 'DONE'),
+    [savingsGoals]
+  );
+  const goalByAccountId = useMemo(
+    () => new Map(activeSavingsGoals.map((g) => [g.account_id, g])),
+    [activeSavingsGoals]
+  );
 
   const handleCategorySelect = (cat: Category) => {
     setCategoryId(cat.id);
@@ -980,6 +990,38 @@ export default function QuickAddModal({
                 </section>
               )}
 
+              {/* 목적별 저축 빠른 선택 (이체 탭) */}
+              {flowType === 'TRANSFER' && activeSavingsGoals.length > 0 && !isEditingPending && (
+                <section aria-label="목적별 저축 빠른 선택" className="flex flex-col gap-2">
+                  <span className="text-[12px] font-semibold text-[#0059B9]">
+                    목적별 저축에 바로 저금하기
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeSavingsGoals.map((g) => {
+                      const selected = toAccountId === g.account_id;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => {
+                            setToAccountId(g.account_id);
+                            if (!memo.trim()) setMemo(`${g.name} 저금`);
+                          }}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-semibold transition-colors cursor-pointer ${
+                            selected
+                              ? 'bg-[#0059B9] text-white'
+                              : 'bg-[#E8F3FF] text-[#0059B9] hover:bg-[#D5E8FF]'
+                          }`}
+                        >
+                          <span>{g.emoji}</span>
+                          <span>{g.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
               {/* Account, Date & Memo */}
               <section aria-label="결제 수단 및 메모" className="flex flex-col gap-3">
                 <div className={`grid gap-3 ${isEditingPending ? 'grid-cols-2' : 'grid-cols-1 md:grid-cols-2'}`}>
@@ -1012,11 +1054,14 @@ export default function QuickAddModal({
                         onChange={(e) => setToAccountId(e.target.value)}
                         className="rounded-[12px] bg-[#F7F8FA] border-0 text-[14px] text-[#181C23] py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                       >
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
+                        {accounts.map((a) => {
+                          const linkedGoal = goalByAccountId.get(a.id);
+                          return (
+                            <option key={a.id} value={a.id}>
+                              {linkedGoal ? `${linkedGoal.emoji} ${linkedGoal.name} · ${a.name}` : a.name}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   ) : (

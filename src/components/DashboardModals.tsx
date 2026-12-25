@@ -8,9 +8,11 @@ import type {
   GoalTargetsSettings,
   MarketPrice,
   PortfolioHolding,
+  SavingsGoal,
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
+import { computeGoalStats } from './SavingsGoalsPanel';
 
 export type ActiveHeaderModal = 'goals' | 'schedule' | 'notifications' | null;
 
@@ -24,10 +26,12 @@ interface ModalsProps {
   transactions: Transaction[];
   holdings: PortfolioHolding[];
   prices: Record<string, MarketPrice>;
+  savingsGoals: SavingsGoal[];
   usdKrw: number;
   hideAmounts: boolean;
   goalTargets: GoalTargetsSettings;
   onSaveGoals: (goals: GoalTargetsSettings) => Promise<void>;
+  onManageSavingsGoals: (goalId?: string) => void;
 }
 
 export function useDashboardAlerts({
@@ -98,10 +102,12 @@ export default function DashboardModals({
   transactions,
   holdings,
   prices,
+  savingsGoals,
   usdKrw,
   hideAmounts,
   goalTargets,
   onSaveGoals,
+  onManageSavingsGoals,
 }: ModalsProps) {
   const [editingGoal, setEditingGoal] = useState<keyof GoalTargetsSettings | null>(null);
   const [editGoalInput, setEditGoalInput] = useState('');
@@ -241,7 +247,7 @@ export default function DashboardModals({
                     순항 중
                   </span>
                 </div>
-                <p className="text-[13px] text-[#4E5968]">순자산, 비상금, 투자, 배당 인컴 목표</p>
+                <p className="text-[13px] text-[#4E5968]">목적별 저축과 장기 자산 목표</p>
               </div>
               <button
                 type="button"
@@ -252,6 +258,88 @@ export default function DashboardModals({
                 <X className="w-5 h-5" />
               </button>
             </header>
+
+            {/* 목적별 저축 요약 (전용 계좌 연결) */}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-bold text-[#181C23]">
+                  목적별 저축 ({savingsGoals.filter((g) => g.status !== 'DONE').length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onManageSavingsGoals();
+                  }}
+                  className="text-[12px] font-semibold text-[#0059B9] hover:underline cursor-pointer"
+                >
+                  계좌 · 목적별 저축에서 관리 ›
+                </button>
+              </div>
+
+              {savingsGoals.filter((g) => g.status !== 'DONE').length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onManageSavingsGoals();
+                  }}
+                  className="bg-[#F7F8FA] hover:bg-[#EEF2F7] rounded-[16px] p-3.5 text-left text-[13px] text-[#4E5968] flex items-center justify-between cursor-pointer"
+                >
+                  <span>✈️ 여행·구매 목적별 저축을 추가해 보세요</span>
+                  <span className="text-[#0059B9] font-semibold shrink-0">+ 추가</span>
+                </button>
+              ) : (
+                <ul className="flex flex-col gap-2.5">
+                  {savingsGoals
+                    .filter((g) => g.status !== 'DONE')
+                    .map((g) => {
+                      const acc = accounts.find((a) => a.id === g.account_id);
+                      const stats = computeGoalStats(g, acc);
+                      return (
+                        <li key={g.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onClose();
+                              onManageSavingsGoals(g.id);
+                            }}
+                            className="w-full text-left bg-[#F7F8FA] hover:bg-[#EEF2F7] rounded-[16px] p-3.5 flex flex-col gap-2 transition-colors cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[14px] font-medium text-[#181C23] truncate">
+                                {g.emoji} {g.name}
+                              </span>
+                              <span className="text-[13px] font-semibold text-[#0059B9] tabular-nums shrink-0">
+                                {stats.pct}%
+                              </span>
+                            </div>
+                            <div className="w-full h-2 rounded-full bg-[#ECEDF7] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full ${
+                                  g.status === 'SPENDING' ? 'bg-[#F59E0B]' : 'bg-[#3182F6]'
+                                }`}
+                                style={{ width: `${stats.pct}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between text-[12px] text-[#4E5968] tabular-nums">
+                              <span>
+                                {mask(formatCompactKRW(stats.currentBalance))} /{' '}
+                                {mask(formatCompactKRW(g.target_amount))}
+                              </span>
+                              <span>{acc?.name ?? '전용 계좌'}</span>
+                            </div>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-[#E5E8EB]">
+              <span className="text-[13px] font-bold text-[#4E5968]">장기 자산 목표</span>
+            </div>
 
             <ul className="flex flex-col gap-3">
               {goalItems.map((g) => {

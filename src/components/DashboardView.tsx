@@ -7,11 +7,13 @@ import type {
   MarketPrice,
   MonthlySnapshot,
   PortfolioHolding,
+  SavingsGoal,
   TargetAllocSettings,
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW, formatPercent, formatUSD, shiftMonth } from '@/lib/format';
 import { getAccountBadgeMeta } from './AccountsView';
+import { computeGoalStats } from './SavingsGoalsPanel';
 
 export type AppTab = 'dashboard' | 'transactions' | 'portfolioLab' | 'accounts' | 'settings';
 
@@ -23,12 +25,14 @@ interface Props {
   holdings: PortfolioHolding[];
   prices: Record<string, MarketPrice>;
   snapshots?: MonthlySnapshot[];
+  savingsGoals: SavingsGoal[];
   usdKrw: number;
   netWorthKRW: number;
   hideAmounts?: boolean;
   targetAlloc: TargetAllocSettings;
   onSaveTargetAlloc: (next: TargetAllocSettings) => Promise<void>;
   onNavigateTab: (tab: AppTab) => void;
+  onOpenSavingsGoals: (goalId?: string) => void;
 }
 
 function formatYAxisTick(val: number): string {
@@ -50,12 +54,14 @@ export default function DashboardView({
   holdings,
   prices,
   snapshots = [],
+  savingsGoals,
   usdKrw,
   netWorthKRW,
   hideAmounts = false,
   targetAlloc,
   onSaveTargetAlloc,
   onNavigateTab,
+  onOpenSavingsGoals,
 }: Props) {
   const [period, setPeriod] = useState<'6m' | '1y'>('1y');
   const [compareTarget, setCompareTarget] = useState(false);
@@ -409,6 +415,38 @@ export default function DashboardView({
     return { items, totalExpense, hiddenCount: Math.max(0, rows.length - items.length) };
   }, [categories, monthSummary.monthTxs]);
 
+  // 10. 목적별 저축 요약 (전용 계좌 연결 A안)
+  const savingsSummary = useMemo(() => {
+    const accMap = new Map(accounts.map((a) => [a.id, a]));
+    const activeGoals = savingsGoals.filter((g) => g.status !== 'DONE');
+    const goalByAccId = new Map<string, SavingsGoal>();
+    const seenAccs = new Set<string>();
+    let goalTotal = 0;
+
+    activeGoals.forEach((g) => {
+      if (!goalByAccId.has(g.account_id)) goalByAccId.set(g.account_id, g);
+      if (seenAccs.has(g.account_id)) return;
+      seenAccs.add(g.account_id);
+      const acc = accMap.get(g.account_id);
+      if (acc && acc.balance > 0) goalTotal += acc.balance;
+    });
+
+    const freeCash = Math.max(0, balanceSummary.cashBank - goalTotal);
+    const allocPct =
+      balanceSummary.cashBank > 0
+        ? Math.min(100, Math.round((goalTotal / balanceSummary.cashBank) * 100))
+        : 0;
+
+    return {
+      accMap,
+      activeGoals,
+      goalByAccId,
+      goalTotal,
+      freeCash,
+      allocPct,
+    };
+  }, [accounts, savingsGoals, balanceSummary.cashBank]);
+
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {/* =====================================================================
@@ -573,6 +611,143 @@ export default function DashboardView({
             </div>
           </button>
         </div>
+      </section>
+
+      {/* =====================================================================
+          PURPOSE SAVINGS: 목적별 저축 (전용 계좌 연결)
+      ====================================================================== */}
+      <section aria-label="목적별 저축" className="bg-white rounded-[24px] p-5 md:p-6 flex flex-col gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[16px] md:text-[17px] font-bold text-[#181C23]">목적별 저축</h2>
+              {savingsSummary.activeGoals.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-[#E8F3FF] text-[#0059B9] text-[12px] font-medium tabular-nums">
+                  {savingsSummary.activeGoals.length}건 진행 중
+                </span>
+              )}
+            </div>
+            <p className="text-[12px] md:text-[13px] text-[#4E5968]">
+              여행 · 구매 전용 계좌별 모으기 현황 (예금 내 구분 · 이중계산 없음)
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenSavingsGoals()}
+            className="inline-flex items-center px-3 py-1.5 rounded-full bg-[#E8F3FF] hover:bg-[#0059B9] text-[#0059B9] hover:text-white text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {savingsSummary.activeGoals.length > 0 ? '목표 관리 ›' : '+ 목표 추가'}
+          </button>
+        </header>
+
+        {savingsSummary.activeGoals.length === 0 ? (
+          <button
+            type="button"
+            onClick={() => onOpenSavingsGoals()}
+            className="w-full text-left bg-[#F7F8FA] hover:bg-[#EEF2F7] rounded-[16px] p-4 flex items-center justify-between gap-3 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-lg shrink-0">
+                ✈️
+              </span>
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[#181C23]">
+                  여행 · 구매 목적별 저축을 추가해 보세요
+                </p>
+                <p className="text-[12px] text-[#4E5968]">
+                  전용 계좌를 연결하면 잔액과 목표 달성률이 자동으로 연동됩니다.
+                </p>
+              </div>
+            </div>
+            <span className="text-[12px] font-semibold text-[#0059B9] shrink-0">시작하기 ›</span>
+          </button>
+        ) : (
+          <>
+            <div className="bg-[#F7F8FA] rounded-[16px] p-3.5 md:p-4 flex flex-col gap-2">
+              <div className="w-full h-2.5 rounded-full overflow-hidden flex gap-0.5 bg-[#E5E8EB]">
+                <div
+                  className="bg-[#3182F6] h-full transition-all"
+                  style={{ width: `${savingsSummary.allocPct}%` }}
+                />
+                <div className="bg-[#94A3B8]/50 h-full flex-1" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#4E5968] tabular-nums">
+                <span>
+                  목적별 저축{' '}
+                  <strong className="text-[#0059B9] font-semibold">
+                    {mask(formatCompactKRW(savingsSummary.goalTotal))}
+                  </strong>{' '}
+                  ({savingsSummary.allocPct}%)
+                </span>
+                <span>
+                  자유롭게 쓸 예금{' '}
+                  <strong className="text-[#181C23] font-semibold">
+                    {mask(formatCompactKRW(savingsSummary.freeCash))}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {savingsSummary.activeGoals.slice(0, 3).map((goal) => {
+                const acc = savingsSummary.accMap.get(goal.account_id);
+                const stats = computeGoalStats(goal, acc);
+                return (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    onClick={() => onOpenSavingsGoals(goal.id)}
+                    className="text-left bg-[#F7F8FA] hover:bg-[#EEF2F7] rounded-[16px] p-4 flex flex-col justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-base shrink-0">
+                          {goal.emoji}
+                        </span>
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-[14px] font-semibold text-[#181C23] truncate">
+                            {goal.name}
+                          </span>
+                          <span className="text-[11px] text-[#4E5968] truncate">
+                            {acc?.name ?? '전용 계좌'}
+                            {stats.dDay != null
+                              ? ` · ${stats.dDay >= 0 ? `D-${stats.dDay}` : `D+${Math.abs(stats.dDay)}`}`
+                              : ''}
+                          </span>
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2 py-0.5 rounded-full text-[11px] font-medium ${stats.statusBadge.bg} ${stats.statusBadge.text}`}
+                      >
+                        {stats.statusBadge.label}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="text-[14px] font-bold text-[#181C23]">
+                          {mask(formatCompactKRW(stats.currentBalance))}{' '}
+                          <span className="text-[12px] font-normal text-[#4E5968]">
+                            / {mask(formatCompactKRW(goal.target_amount, { omitWon: true }))}
+                          </span>
+                        </span>
+                        <span className="text-[12px] font-semibold text-[#0059B9]">{stats.pct}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-[#ECEDF7] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            goal.status === 'SPENDING' ? 'bg-[#F59E0B]' : 'bg-[#3182F6]'
+                          }`}
+                          style={{ width: `${stats.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
       </section>
 
       {/* =====================================================================
@@ -1050,6 +1225,7 @@ export default function DashboardView({
             ) : (
               filteredAccounts.map((acc, idx) => {
                 const meta = getAccountBadgeMeta(acc);
+                const linkedGoal = savingsSummary.goalByAccId.get(acc.id);
                 const showDivider = acc.isDebt && idx > 0 && !filteredAccounts[idx - 1].isDebt;
                 return (
                   <li
@@ -1065,7 +1241,19 @@ export default function DashboardView({
                         {meta.badge}
                       </span>
                       <div className="flex flex-col min-w-0">
-                        <span className="text-[14px] font-medium text-[#181C23] truncate">{acc.name}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[14px] font-medium text-[#181C23] truncate">{acc.name}</span>
+                          {linkedGoal && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSavingsGoals(linkedGoal.id)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E8F3FF] text-[#0059B9] text-[11px] font-semibold cursor-pointer hover:bg-[#D5E8FF]"
+                            >
+                              <span>{linkedGoal.emoji}</span>
+                              <span className="truncate max-w-[120px]">{linkedGoal.name}</span>
+                            </button>
+                          )}
+                        </div>
                         <span className="text-[12px] text-[#4E5968] truncate">
                           {acc.owner_name || '공동'} ·{' '}
                           {acc.stockEval > 0
