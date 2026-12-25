@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRightLeft, Calendar, Check, Landmark, Pencil, Plus, Trash2, X } from 'lucide-react';
 import type { Account, SavingsGoal, SavingsGoalStatus, Transaction } from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 type AddAccountInput = Pick<Account, 'name' | 'type' | 'owner_name' | 'balance'> &
@@ -582,9 +583,7 @@ export default function SavingsGoalsPanel({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAddOpen(false);
-          }}
+          {...getBackdropCloseProps(() => setAddOpen(false))}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
@@ -767,9 +766,7 @@ export default function SavingsGoalsPanel({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDepositGoalId(null);
-          }}
+          {...getBackdropCloseProps(() => setDepositGoalId(null))}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
@@ -891,9 +888,7 @@ export default function SavingsGoalsPanel({
           <div
             role="dialog"
             aria-modal="true"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) closeDetail();
-            }}
+            {...getBackdropCloseProps(closeDetail)}
             className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
           >
             <div className="w-full max-w-[480px] bg-white rounded-t-[24px] md:rounded-[24px] p-5 md:p-6 shadow-2xl flex flex-col gap-4 max-h-[88vh] overflow-y-auto">

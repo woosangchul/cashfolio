@@ -11,6 +11,7 @@ import type {
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 import SavingsGoalsPanel from './SavingsGoalsPanel';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
@@ -995,7 +996,7 @@ export default function AccountsView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && closeDialog()}
+          {...getBackdropCloseProps(closeDialog)}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
@@ -1170,7 +1171,7 @@ export default function AccountsView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && closeDialog()}
+          {...getBackdropCloseProps(closeDialog)}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
@@ -1353,7 +1354,7 @@ export default function AccountsView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && setActiveDialog(null)}
+          {...getBackdropCloseProps(closeDialog)}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form

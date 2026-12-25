@@ -21,6 +21,7 @@ import { THESIS_LIST, type LabState, type LabTx, type TxType } from './types';
 import { isKoreanTicker, type LabComputed } from './calculations';
 import { CHART_COLORS, KpiCard, SectionCard, SignalBadge, fmtAxisWon, fmtPct, fmtWon } from './ui';
 import { formatCompactKRW, formatKRW, formatUSD } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 
 /* ============================================================================
    1. 대시보드 (Dashboard)
@@ -738,9 +739,7 @@ export function TransactionsSection({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
-          }}
+          {...getBackdropCloseProps(() => setModalOpen(false))}
           className="fixed inset-0 z-50 bg-[#181C23]/40 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
         >
           <form

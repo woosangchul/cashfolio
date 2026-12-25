@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { formatKRW } from '@/lib/format';
 import type { Account, Category, ExpenseType, FlowType, SavingsGoal, Transaction } from '@/types/database';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 
 type TransactionInput = Omit<Transaction, 'id' | 'household_id' | 'created_by' | 'creator'>;
 
@@ -534,9 +535,7 @@ export default function QuickAddModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-add-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...getBackdropCloseProps(onClose)}
       className="fixed inset-0 z-50 bg-[#181C23]/40 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-5"
     >
       <form

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, Search, ShoppingBag, Wallet, X } from 'lucide-react';
 import type { Account, Category, Transaction } from '@/types/database';
 import { formatKRW, shiftMonth } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 
 type FlowFilter = 'ALL' | 'EXPENSE' | 'INCOME' | 'TRANSFER';
 type PeriodFilter = 'MONTH' | '3M' | 'ALL';
@@ -116,9 +117,7 @@ export default function TransactionSearchModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="tx-search-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...getBackdropCloseProps(onClose)}
       className="fixed inset-0 z-50 bg-[#181C23]/40 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-5"
     >
       <div className="w-full max-w-[430px] md:max-w-[520px] h-[88vh] md:h-[80vh] bg-white rounded-t-[24px] md:rounded-[24px] shadow-xl flex flex-col overflow-hidden">

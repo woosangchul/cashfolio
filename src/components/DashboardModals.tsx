@@ -12,6 +12,7 @@ import type {
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 import { computeGoalStats } from './SavingsGoalsPanel';
 
 export type ActiveHeaderModal = 'goals' | 'schedule' | 'notifications' | null;
@@ -229,9 +230,7 @@ export default function DashboardModals({
     <div
       role="dialog"
       aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+      {...getBackdropCloseProps(onClose)}
       className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
     >
       <div className="w-full max-w-[430px] md:max-w-[560px] bg-white rounded-t-[24px] md:rounded-[24px] p-5 md:p-6 pb-8 md:pb-6 shadow-2xl flex flex-col gap-5 max-h-[88vh] overflow-y-auto">

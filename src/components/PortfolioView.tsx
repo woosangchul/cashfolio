@@ -13,6 +13,7 @@ import type {
   Transaction,
 } from '@/types/database';
 import { formatCompactKRW, formatKRW, formatPercent, formatUSD } from '@/lib/format';
+import { getBackdropCloseProps } from '@/lib/modalBackdrop';
 
 interface Props {
   accounts: Account[];
@@ -639,9 +640,7 @@ export default function PortfolioView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
-          }}
+          {...getBackdropCloseProps(() => setModalOpen(false))}
           className="fixed inset-0 z-50 bg-[#181C23]/40 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
         >
           <form
@@ -739,9 +738,7 @@ export default function PortfolioView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setDividendModalOpen(false);
-          }}
+          {...getBackdropCloseProps(() => setDividendModalOpen(false))}
           className="fixed inset-0 z-50 bg-[#181C23]/40 backdrop-blur-[2px] flex items-end md:items-center justify-center md:p-4"
         >
           <div className="w-full max-w-[430px] md:max-w-[520px] bg-white rounded-t-[24px] md:rounded-[24px] p-6 flex flex-col gap-4 shadow-2xl">
