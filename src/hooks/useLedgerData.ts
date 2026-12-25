@@ -604,6 +604,73 @@ export function useLedgerData(userId: string, isDemo = false) {
     await refresh();
   };
 
+  const updateAccount = async (
+    id: string,
+    patch: Partial<
+      Pick<
+        Account,
+        | 'name'
+        | 'type'
+        | 'owner_name'
+        | 'balance'
+        | 'institution_name'
+        | 'sub_type'
+        | 'initial_balance'
+        | 'interest_rate'
+        | 'repay_method'
+        | 'billing_day'
+      >
+    >
+  ) => {
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+      }));
+      return;
+    }
+
+    const { error } = await supabase.from('accounts').update(patch).eq('id', id);
+    if (error) throw error;
+    await refresh();
+  };
+
+  const deleteAccount = async (id: string) => {
+    const hasLinkedGoals = savingsGoals.some((g) => g.account_id === id);
+    const hasLinkedHoldings = holdings.some((h) => h.account_id === id);
+
+    if (isDemo) {
+      updateDemoSnapshot((prev) => ({
+        ...prev,
+        accounts: prev.accounts.filter((a) => a.id !== id),
+        savingsGoals: (prev.savingsGoals ?? []).filter((g) => g.account_id !== id),
+        holdings: prev.holdings.filter((h) => h.account_id !== id),
+      }));
+      return;
+    }
+
+    if (hasLinkedGoals) {
+      const { error: goalErr } = await supabase
+        .from('savings_goals')
+        .delete()
+        .eq('account_id', id);
+      if (goalErr) throw goalErr;
+    }
+
+    if (hasLinkedHoldings) {
+      const { error: holdErr } = await supabase
+        .from('portfolio_holdings')
+        .delete()
+        .eq('account_id', id);
+      if (holdErr) throw holdErr;
+    }
+
+    // transactions.account_id / to_account_id는 ON DELETE RESTRICT이므로 소프트 삭제(비활성화)로 처리
+    const { error } = await supabase.from('accounts').update({ is_active: false }).eq('id', id);
+    if (error) throw error;
+    await refresh();
+  };
+
   const addCategory = async (
     payload: Pick<Category, 'name' | 'flow_type' | 'default_expense_type' | 'monthly_budget'>
   ) => {
@@ -734,6 +801,8 @@ export function useLedgerData(userId: string, isDemo = false) {
     deleteHolding,
     addAccount,
     updateAccountBalance,
+    updateAccount,
+    deleteAccount,
     addSavingsGoal,
     updateSavingsGoal,
     deleteSavingsGoal,

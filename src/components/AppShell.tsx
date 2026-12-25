@@ -435,7 +435,8 @@ export default function AppShell({
                   focusedGoalId={focusedGoalId}
                   onClearFocusedGoal={() => setFocusedGoalId(null)}
                   onAddAccount={ledger.addAccount}
-                  onUpdateBalance={ledger.updateAccountBalance}
+                  onUpdateAccount={ledger.updateAccount}
+                  onDeleteAccount={ledger.deleteAccount}
                   onAddTransaction={ledger.addTransaction}
                   onAddSavingsGoal={ledger.addSavingsGoal}
                   onUpdateSavingsGoal={ledger.updateSavingsGoal}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, CreditCard, Landmark, Pencil, Plus, Target, X } from 'lucide-react';
+import { CreditCard, Landmark, Pencil, Plus, Target, Trash2, X } from 'lucide-react';
 import type {
   Account,
   AccountType,
@@ -43,7 +43,8 @@ interface Props {
   focusedGoalId?: string | null;
   onClearFocusedGoal?: () => void;
   onAddAccount: (p: AddAccountInput) => Promise<Account | undefined>;
-  onUpdateBalance: (id: string, balance: number) => Promise<void>;
+  onUpdateAccount: (id: string, patch: Partial<AddAccountInput>) => Promise<void>;
+  onDeleteAccount: (id: string) => Promise<void>;
   onAddTransaction: (payload: TransactionInput) => Promise<void>;
   onAddSavingsGoal: (
     p: Omit<SavingsGoal, 'id' | 'household_id' | 'sort_order' | 'created_at'>
@@ -103,7 +104,8 @@ export default function AccountsView({
   focusedGoalId = null,
   onClearFocusedGoal,
   onAddAccount,
-  onUpdateBalance,
+  onUpdateAccount,
+  onDeleteAccount,
   onAddTransaction,
   onAddSavingsGoal,
   onUpdateSavingsGoal,
@@ -112,16 +114,17 @@ export default function AccountsView({
   const [desktopFilter, setDesktopFilter] = useState<'all' | 'cash' | 'invest' | 'debt'>('all');
   const [mobileFilter, setMobileFilter] = useState<'all' | 'asset' | 'debt'>('all');
   const [localGoalFocus, setLocalGoalFocus] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editValue, setEditValue] = useState('');
   const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Modals: Account Add, Loan Add, Loan Repay
+  // Modals: Account Add/Edit, Loan Add/Edit, Loan Repay
   const [activeDialog, setActiveDialog] = useState<'account' | 'loanAdd' | 'loanRepay' | null>(null);
+  const [editingAccount, setEditingAccount] = useState<Account | null>(null);
 
-  // Account Add Form
+  // Account Add/Edit Form
   const [accName, setAccName] = useState('');
-  const [accCategory, setAccCategory] = useState<'BANK' | 'BROKERAGE' | 'CARD'>('BANK');
+  const [accCategory, setAccCategory] = useState<'BANK' | 'BROKERAGE' | 'CARD' | 'CASH'>('BANK');
   const [accOwner, setAccOwner] = useState('공동');
   const [accBalance, setAccBalance] = useState('0');
 
@@ -143,8 +146,24 @@ export default function AccountsView({
 
   useEffect(() => {
     const bankAccounts = accounts.filter((a) => a.type === 'BANK' && a.balance >= 0);
-    if (!repayFromId && bankAccounts[0]) setRepayFromId(bankAccounts[0].id);
+    if (!repayFromId || !accounts.some((a) => a.id === repayFromId)) {
+      setRepayFromId(bankAccounts[0]?.id ?? '');
+    }
   }, [accounts, repayFromId]);
+
+  useEffect(() => {
+    if (!activeDialog) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveDialog(null);
+        setEditingAccount(null);
+        setConfirmDelete(false);
+        setDialogError(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [activeDialog]);
 
   const mask = (str: string) => (hideAmounts ? '••••원' : str);
 
@@ -245,10 +264,10 @@ export default function AccountsView({
   }, [debtAccounts]);
 
   useEffect(() => {
-    if (!repayTargetId && primaryLoan) {
-      setRepayTargetId(primaryLoan.id);
+    if (!repayTargetId || !debtAccounts.some((d) => d.id === repayTargetId)) {
+      setRepayTargetId(primaryLoan?.id ?? '');
     }
-  }, [primaryLoan, repayTargetId]);
+  }, [debtAccounts, primaryLoan, repayTargetId]);
 
   const primaryLoanMeta = useMemo(() => {
     if (!primaryLoan) return null;
@@ -282,62 +301,143 @@ export default function AccountsView({
       .slice(0, 3);
   }, [transactions, debtAccounts]);
 
-  const handleSaveEdit = async (id: string) => {
-    const parsed = Number(editValue);
-    if (Number.isNaN(parsed)) return;
+  const closeDialog = () => {
+    setActiveDialog(null);
+    setEditingAccount(null);
+    setConfirmDelete(false);
+    setDialogError(null);
+  };
+
+  const openAddAccountModal = () => {
+    setEditingAccount(null);
+    setConfirmDelete(false);
+    setDialogError(null);
+    setAccName('');
+    setAccCategory('BANK');
+    setAccOwner('공동');
+    setAccBalance('0');
+    setActiveDialog('account');
+  };
+
+  const openAddLoanModal = () => {
+    setEditingAccount(null);
+    setConfirmDelete(false);
+    setDialogError(null);
+    setLoanName('');
+    setLoanPrincipal('50000000');
+    setLoanBalance('38500000');
+    setLoanRate('3.85');
+    setLoanMethod('원리금균등');
+    setLoanPayDay('25');
+    setActiveDialog('loanAdd');
+  };
+
+  const openEditAccountModal = (acc: Account) => {
+    setEditingAccount(acc);
+    setConfirmDelete(false);
+    setDialogError(null);
+    if (acc.type === 'LOAN') {
+      const absBal = Math.abs(acc.balance);
+      setLoanName(acc.name);
+      setLoanPrincipal(String(acc.initial_balance != null && acc.initial_balance > 0 ? acc.initial_balance : absBal));
+      setLoanBalance(String(absBal));
+      setLoanRate(String(acc.interest_rate ?? 0));
+      setLoanMethod(acc.repay_method || '원리금균등');
+      setLoanPayDay(String(acc.billing_day ?? 25));
+      setActiveDialog('loanAdd');
+    } else {
+      setAccName(acc.name);
+      setAccCategory(acc.type);
+      setAccOwner(acc.owner_name || '공동');
+      setAccBalance(String(acc.balance));
+      setActiveDialog('account');
+    }
+  };
+
+  const deleteImpact = useMemo(() => {
+    if (!editingAccount) {
+      return { goalCount: 0, holdingCount: 0, txCount: 0 };
+    }
+    const id = editingAccount.id;
+    return {
+      goalCount: savingsGoals.filter((g) => g.account_id === id).length,
+      holdingCount: holdings.filter((h) => h.account_id === id).length,
+      txCount: transactions.filter((t) => t.account_id === id || t.to_account_id === id).length,
+    };
+  }, [editingAccount, savingsGoals, holdings, transactions]);
+
+  const handleConfirmDeleteAccount = async () => {
+    if (!editingAccount) return;
     setSaving(true);
+    setDialogError(null);
     try {
-      await onUpdateBalance(id, parsed);
-      setEditingId(null);
+      await onDeleteAccount(editingAccount.id);
+      closeDialog();
+    } catch (err) {
+      setDialogError((err as Error).message || '계좌 삭제 중 오류가 발생했습니다.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleAddAccountSubmit = async (e: React.FormEvent) => {
+  const handleAccountSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!accName.trim()) return;
     setSaving(true);
+    setDialogError(null);
     try {
       const rawNum = Number(accBalance.replace(/[^0-9-]/g, '')) || 0;
       const signedBalance = accCategory === 'CARD' && rawNum > 0 ? -rawNum : rawNum;
-      await onAddAccount({
+      const payload: AddAccountInput = {
         name: accName.trim(),
         type: accCategory,
         owner_name: accOwner,
         balance: signedBalance,
-      });
-      setAccName('');
-      setAccBalance('0');
-      setActiveDialog(null);
+      };
+      if (editingAccount) {
+        await onUpdateAccount(editingAccount.id, payload);
+      } else {
+        await onAddAccount(payload);
+      }
+      closeDialog();
+    } catch (err) {
+      setDialogError((err as Error).message || '계좌 저장 중 오류가 발생했습니다.');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleAddLoanSubmit = async (e: React.FormEvent) => {
+  const handleLoanSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loanName.trim()) return;
     setSaving(true);
+    setDialogError(null);
     try {
       const balNum = Math.abs(Number(loanBalance.replace(/[^0-9]/g, '')) || 0);
       const prinNum = Math.abs(Number(loanPrincipal.replace(/[^0-9]/g, '')) || balNum);
       const rateNum = Number(loanRate.replace(/[^0-9.]/g, '')) || 0;
       const dayNum = Number(loanPayDay) || 25;
 
-      await onAddAccount({
+      const payload: AddAccountInput = {
         name: loanName.trim(),
         type: 'LOAN',
-        owner_name: '공동',
+        owner_name: editingAccount?.owner_name || '공동',
         balance: -balNum,
         sub_type: 'LOAN',
         initial_balance: prinNum,
         interest_rate: rateNum,
         repay_method: loanMethod,
         billing_day: dayNum,
-      });
-      setLoanName('');
-      setActiveDialog(null);
+      };
+
+      if (editingAccount) {
+        await onUpdateAccount(editingAccount.id, payload);
+      } else {
+        await onAddAccount(payload);
+      }
+      closeDialog();
+    } catch (err) {
+      setDialogError((err as Error).message || '대출 저장 중 오류가 발생했습니다.');
     } finally {
       setSaving(false);
     }
@@ -392,13 +492,13 @@ export default function AccountsView({
 
   const renderAccountRow = (acc: (typeof summary.enriched)[number]) => {
     const meta = getAccountBadgeMeta(acc);
-    const isEditing = editingId === acc.id;
     const linkedGoal = goalByAccountId.get(acc.id);
 
     return (
       <li
         key={acc.id}
-        className="flex flex-wrap items-center justify-between gap-3 py-3 md:px-2 rounded-[12px] hover:bg-[#F7F8FA] transition-colors group"
+        onClick={() => openEditAccountModal(acc)}
+        className="flex flex-wrap items-center justify-between gap-3 py-3 md:px-2 rounded-[12px] hover:bg-[#F7F8FA] transition-colors group cursor-pointer"
       >
         <div className="flex items-center gap-3 min-w-0">
           <span
@@ -412,7 +512,8 @@ export default function AccountsView({
               {linkedGoal && (
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
                     setLocalGoalFocus(linkedGoal.id);
                     onSubTabChange('goals');
                   }}
@@ -438,60 +539,31 @@ export default function AccountsView({
           </div>
         </div>
 
-        {isEditing ? (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number"
-              value={editValue}
-              onChange={(e) => setEditValue(e.target.value)}
-              className="w-32 h-9 px-2.5 rounded-[8px] border border-[#3182F6] text-sm text-right tabular-nums bg-white focus:outline-none"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={() => handleSaveEdit(acc.id)}
-              disabled={saving}
-              className="w-8 h-8 rounded-[8px] bg-[#0059B9] text-white flex items-center justify-center cursor-pointer"
-              aria-label="저장"
-            >
-              <Check className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditingId(null)}
-              className="w-8 h-8 rounded-[8px] bg-[#E5E8EB] text-[#4E5968] flex items-center justify-center cursor-pointer"
-              aria-label="취소"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className={`text-[15px] font-bold tabular-nums ${
-                acc.type === 'CARD'
-                  ? 'text-[#B45309]'
-                  : acc.isDebt
-                  ? 'text-[#C93945]'
-                  : 'text-[#181C23]'
-              }`}
-            >
-              {mask(formatKRW(acc.displayTotal))}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(acc.id);
-                setEditValue(String(acc.balance));
-              }}
-              className="p-1.5 rounded-full text-[#858E9A] hover:text-[#181C23] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
-              title="잔액 보정"
-              aria-label={`${acc.name} 잔액 보정`}
-            >
-              <Pencil className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`text-[15px] font-bold tabular-nums ${
+              acc.type === 'CARD'
+                ? 'text-[#B45309]'
+                : acc.isDebt
+                ? 'text-[#C93945]'
+                : 'text-[#181C23]'
+            }`}
+          >
+            {mask(formatKRW(acc.displayTotal))}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openEditAccountModal(acc);
+            }}
+            className="p-1.5 rounded-full text-[#858E9A] hover:text-[#181C23] hover:bg-white md:opacity-0 md:group-hover:opacity-100 transition cursor-pointer"
+            title="계좌 수정 · 삭제"
+            aria-label={`${acc.name} 수정 · 삭제`}
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </li>
     );
   };
@@ -699,12 +771,12 @@ export default function AccountsView({
                   <span className="hidden md:inline">내 계좌 · 카드 · 대출</span>
                 </h2>
                 <p className="hidden md:block text-[13px] text-[#4E5968]">
-                  계좌별 잔액 및 공동 관리 여부 · 클릭 시 잔액 보정
+                  계좌별 잔액 및 공동 관리 여부 · 클릭 시 수정 · 삭제
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveDialog('account')}
+                onClick={openAddAccountModal}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E8F3FF] text-[#0059B9] hover:bg-[#0059B9] hover:text-white text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -806,7 +878,7 @@ export default function AccountsView({
                   )}
                   <button
                     type="button"
-                    onClick={() => setActiveDialog('loanAdd')}
+                    onClick={openAddLoanModal}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7F8FA] text-[#181C23] hover:bg-[#ECEDF7] text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -917,30 +989,35 @@ export default function AccountsView({
       </section>
 
       {/* =====================================================================
-          MODALS: 계좌 추가 / 대출 등록 / 대출 월 납부
+          MODALS: 계좌 추가·수정·삭제 / 대출 등록·수정·삭제 / 대출 월 납부
       ====================================================================== */}
       {activeDialog === 'account' && (
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && setActiveDialog(null)}
+          onClick={(e) => e.target === e.currentTarget && closeDialog()}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
-            onSubmit={handleAddAccountSubmit}
-            className="bg-white rounded-t-[24px] md:rounded-[24px] p-6 w-full max-w-[430px] md:max-w-[480px] shadow-2xl flex flex-col gap-4"
+            onSubmit={handleAccountSubmit}
+            className="bg-white rounded-t-[24px] md:rounded-[24px] p-6 w-full max-w-[430px] md:max-w-[480px] shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="md:hidden w-10 h-1 rounded-full bg-[#E5E8EB] mx-auto" aria-hidden="true" />
             <header className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-[17px] font-bold text-[#181C23]">새 계좌 · 카드 추가</h2>
+                <h2 className="text-[17px] font-bold text-[#181C23]">
+                  {editingAccount ? '계좌 · 카드 수정' : '새 계좌 · 카드 추가'}
+                </h2>
                 <p className="text-[13px] text-[#4E5968] mt-0.5">
-                  입출금 통장, 증권계좌, 신용카드를 등록할 수 있어요
+                  {editingAccount
+                    ? '별칭, 분류, 잔액을 수정하거나 계좌를 삭제할 수 있어요'
+                    : '입출금 통장, 증권계좌, 신용카드를 등록할 수 있어요'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveDialog(null)}
+                onClick={closeDialog}
+                aria-label="닫기"
                 className="w-9 h-9 rounded-full bg-[#F7F8FA] text-[#4E5968] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -964,12 +1041,15 @@ export default function AccountsView({
                 <span className="text-[12px] font-medium text-[#4E5968]">분류</span>
                 <select
                   value={accCategory}
-                  onChange={(e) => setAccCategory(e.target.value as 'BANK' | 'BROKERAGE' | 'CARD')}
+                  onChange={(e) =>
+                    setAccCategory(e.target.value as 'BANK' | 'BROKERAGE' | 'CARD' | 'CASH')
+                  }
                   className="w-full px-3 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#181C23] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                 >
                   <option value="BANK">현금 · 예금 · CMA</option>
                   <option value="BROKERAGE">투자 · 증권계좌</option>
                   <option value="CARD">신용카드</option>
+                  <option value="CASH">현금 · 기타</option>
                 </select>
               </label>
 
@@ -982,13 +1062,21 @@ export default function AccountsView({
                 >
                   <option value="공동">공동 관리</option>
                   <option value="나">개인 (나)</option>
+                  {accOwner !== '공동' && accOwner !== '나' && (
+                    <option value={accOwner}>{accOwner}</option>
+                  )}
                 </select>
               </label>
             </div>
 
             <label className="flex flex-col gap-1">
               <span className="text-[12px] font-medium text-[#4E5968]">
-                현재 잔액 {accCategory === 'CARD' && '(미결제액은 자동 음수 처리)'}
+                현재 잔액{' '}
+                {accCategory === 'CARD'
+                  ? '(미결제액은 자동 음수 처리)'
+                  : accCategory === 'BROKERAGE'
+                  ? '(주식 평가액 제외한 예수금)'
+                  : ''}
               </span>
               <input
                 type="number"
@@ -998,21 +1086,81 @@ export default function AccountsView({
               />
             </label>
 
-            <div className="pt-2 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveDialog(null)}
-                className="px-4 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#4E5968] text-[13px] font-semibold cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2.5 rounded-[12px] bg-[#0059B9] hover:bg-[#1071E5] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
-              >
-                계좌 추가하기
-              </button>
+            {dialogError && (
+              <p className="text-[12px] text-[#C93945] bg-[#FFF0F1] rounded-[12px] px-3 py-2">
+                {dialogError}
+              </p>
+            )}
+
+            {editingAccount && confirmDelete && (
+              <div className="bg-[#FFF0F1] border border-[#FFD6DA] rounded-[16px] p-3.5 flex flex-col gap-2.5">
+                <p className="text-[13px] font-bold text-[#C93945]">
+                  &ldquo;{editingAccount.name}&rdquo; 계좌를 삭제할까요?
+                </p>
+                <ul className="text-[12px] text-[#4E5968] flex flex-col gap-1">
+                  {deleteImpact.goalCount > 0 && (
+                    <li>· 연결된 목적별 저축 {deleteImpact.goalCount}건도 함께 삭제됩니다.</li>
+                  )}
+                  {deleteImpact.holdingCount > 0 && (
+                    <li>· 연결된 보유 종목 {deleteImpact.holdingCount}건도 함께 삭제됩니다.</li>
+                  )}
+                  {deleteImpact.txCount > 0 ? (
+                    <li>· 기존 거래 내역 {deleteImpact.txCount}건은 보존되며, 계좌만 목록에서 삭제됩니다.</li>
+                  ) : (
+                    <li>· 삭제 후 계좌 목록에서 즉시 제거됩니다.</li>
+                  )}
+                </ul>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-3 py-1.5 rounded-[10px] bg-white text-[#4E5968] text-[12px] font-semibold cursor-pointer"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleConfirmDeleteAccount()}
+                    className="px-3.5 py-1.5 rounded-[10px] bg-[#C93945] hover:bg-[#B02E39] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? '삭제 중...' : '삭제 확정'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-between gap-2">
+              {editingAccount ? (
+                <button
+                  type="button"
+                  disabled={saving || confirmDelete}
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[12px] bg-[#FFF0F1] hover:bg-[#FFE0E3] text-[#C93945] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>삭제</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closeDialog}
+                  className="px-4 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#4E5968] text-[13px] font-semibold cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2.5 rounded-[12px] bg-[#0059B9] hover:bg-[#1071E5] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {saving ? '저장 중...' : editingAccount ? '수정 저장하기' : '계좌 추가하기'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -1022,24 +1170,29 @@ export default function AccountsView({
         <div
           role="dialog"
           aria-modal="true"
-          onClick={(e) => e.target === e.currentTarget && setActiveDialog(null)}
+          onClick={(e) => e.target === e.currentTarget && closeDialog()}
           className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-[#181C23]/40 backdrop-blur-[2px]"
         >
           <form
-            onSubmit={handleAddLoanSubmit}
-            className="bg-white rounded-t-[24px] md:rounded-[24px] p-6 w-full max-w-[430px] md:max-w-[520px] shadow-2xl flex flex-col gap-4"
+            onSubmit={handleLoanSubmit}
+            className="bg-white rounded-t-[24px] md:rounded-[24px] p-6 w-full max-w-[430px] md:max-w-[520px] shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
           >
             <div className="md:hidden w-10 h-1 rounded-full bg-[#E5E8EB] mx-auto" aria-hidden="true" />
             <header className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-[17px] font-bold text-[#181C23]">새 대출 등록</h2>
+                <h2 className="text-[17px] font-bold text-[#181C23]">
+                  {editingAccount ? '대출 정보 수정' : '새 대출 등록'}
+                </h2>
                 <p className="text-[13px] text-[#4E5968] mt-0.5">
-                  원금 · 금리 · 납입일을 입력하면 상환 현황에 바로 반영돼요
+                  {editingAccount
+                    ? '원금 · 잔액 · 금리 · 납입일을 수정하거나 대출을 삭제할 수 있어요'
+                    : '원금 · 금리 · 납입일을 입력하면 상환 현황에 바로 반영돼요'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveDialog(null)}
+                onClick={closeDialog}
+                aria-label="닫기"
                 className="w-9 h-9 rounded-full bg-[#F7F8FA] text-[#4E5968] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1100,6 +1253,9 @@ export default function AccountsView({
                   <option value="원리금균등">원리금균등</option>
                   <option value="원금균등">원금균등</option>
                   <option value="만기일시">만기일시</option>
+                  {!['원리금균등', '원금균등', '만기일시'].includes(loanMethod) && (
+                    <option value={loanMethod}>{loanMethod}</option>
+                  )}
                 </select>
               </label>
               <label className="flex flex-col gap-1">
@@ -1109,28 +1265,85 @@ export default function AccountsView({
                   onChange={(e) => setLoanPayDay(e.target.value)}
                   className="w-full px-2.5 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#181C23] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#3182F6]"
                 >
-                  <option value="10">매월 10일</option>
-                  <option value="25">매월 25일</option>
-                  <option value="28">매월 28일</option>
+                  {['1', '5', '10', '15', '20', '25', '28'].map((d) => (
+                    <option key={d} value={d}>
+                      매월 {d}일
+                    </option>
+                  ))}
+                  {!['1', '5', '10', '15', '20', '25', '28'].includes(loanPayDay) && (
+                    <option value={loanPayDay}>매월 {loanPayDay}일</option>
+                  )}
                 </select>
               </label>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setActiveDialog(null)}
-                className="px-4 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#4E5968] text-[13px] font-semibold cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2.5 rounded-[12px] bg-[#0059B9] hover:bg-[#1071E5] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
-              >
-                대출 등록하기
-              </button>
+            {dialogError && (
+              <p className="text-[12px] text-[#C93945] bg-[#FFF0F1] rounded-[12px] px-3 py-2">
+                {dialogError}
+              </p>
+            )}
+
+            {editingAccount && confirmDelete && (
+              <div className="bg-[#FFF0F1] border border-[#FFD6DA] rounded-[16px] p-3.5 flex flex-col gap-2.5">
+                <p className="text-[13px] font-bold text-[#C93945]">
+                  &ldquo;{editingAccount.name}&rdquo; 대출을 삭제할까요?
+                </p>
+                <p className="text-[12px] text-[#4E5968]">
+                  {deleteImpact.txCount > 0
+                    ? `기존 상환·거래 내역 ${deleteImpact.txCount}건은 보존되며, 대출 계좌만 목록에서 삭제됩니다.`
+                    : '삭제 후 계좌 목록에서 즉시 제거됩니다.'}
+                </p>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setConfirmDelete(false)}
+                    className="px-3 py-1.5 rounded-[10px] bg-white text-[#4E5968] text-[12px] font-semibold cursor-pointer"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleConfirmDeleteAccount()}
+                    className="px-3.5 py-1.5 rounded-[10px] bg-[#C93945] hover:bg-[#B02E39] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? '삭제 중...' : '삭제 확정'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center justify-between gap-2">
+              {editingAccount ? (
+                <button
+                  type="button"
+                  disabled={saving || confirmDelete}
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[12px] bg-[#FFF0F1] hover:bg-[#FFE0E3] text-[#C93945] text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>삭제</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={closeDialog}
+                  className="px-4 py-2.5 rounded-[12px] bg-[#F7F8FA] text-[#4E5968] text-[13px] font-semibold cursor-pointer"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2.5 rounded-[12px] bg-[#0059B9] hover:bg-[#1071E5] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {saving ? '저장 중...' : editingAccount ? '수정 저장하기' : '대출 등록하기'}
+                </button>
+              </div>
             </div>
           </form>
         </div>
