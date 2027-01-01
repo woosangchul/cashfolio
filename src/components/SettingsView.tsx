@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { Copy, Check, Users, LogOut } from 'lucide-react';
 import type { Account, AccountType, Category, HouseholdMember } from '@/types/database';
 import { formatKRW } from '@/lib/format';
+import DiscordLinkSection from './DiscordLinkSection';
 
 interface Props {
   isDemo?: boolean;
+  householdId?: string;
   members: HouseholdMember[];
   accounts: Account[];
   categories: Category[];
@@ -22,6 +24,7 @@ interface Props {
 
 export default function SettingsView({
   isDemo = false,
+  householdId = '',
   members,
   accounts,
   categories,
@@ -118,6 +121,10 @@ export default function SettingsView({
           </button>
         </form>
       </section>
+
+      {!isDemo && householdId && (
+        <DiscordLinkSection householdId={householdId} accounts={accounts} />
+      )}
 
       {/* 계좌 및 카드 관리 */}
       <section className="bg-white border border-[#ECEEF2] rounded-2xl p-6 space-y-4">
