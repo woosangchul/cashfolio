@@ -446,6 +446,7 @@ export default function AppShell({
               {activeTab === 'settings' && (
                 <SettingsView
                   isDemo={isDemo}
+                  householdId={ledger.activeHouseholdId}
                   members={ledger.members}
                   accounts={ledger.accounts}
                   categories={ledger.categories}
