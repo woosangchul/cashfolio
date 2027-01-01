@@ -444,3 +444,5 @@ CREATE POLICY "Manage household pm_monthly_records" ON public.pm_monthly_records
   FOR ALL
   USING (household_id IN (SELECT public.get_my_household_ids()))
   WITH CHECK (household_id IN (SELECT public.get_my_household_ids()));
+
+-- 디스코드 연동 테이블/컬럼은 supabase/migrations/20261231_add_discord_integration.sql 을 실행하세요.
